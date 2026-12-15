@@ -210,7 +210,7 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.9.5',page_icon='🔍',layout='wide')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.9.6',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -282,11 +282,20 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.9.5</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.9.6</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.9.5')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.9.6')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     st.sidebar.divider()
+    st.sidebar.markdown('**키워드 추천 기준 안내**')
+    st.sidebar.markdown("""
+- **우선 검토 후보:** 연구 목적·결과·결론 등 핵심 구역에 근거가 있어 우선 검토할 수 있는 키워드입니다.
+- **관련 후보:** 해당 SDG와 관련될 가능성이 있어 연구 내용에 따라 활용할 수 있는 키워드입니다.
+- **검토 필요:** 실제 연구 내용 및 해당 SDG와의 관련성을 직접 확인해야 하는 키워드입니다.
+- **문맥 근거용:** 원문 문맥을 확인하기 위한 참고자료입니다.
+- **추가 관련 키워드 / 관련 문맥 확인:** 자체 한·영 용어집의 확장 검색에서 발견된 표현입니다.
+""")
+    st.sidebar.caption('추천 구분은 규칙 기반 검토 안내이며, 해당 SDG와의 관련성을 확정하는 것은 아닙니다.')
     with st.expander('AI 학습 및 한글 의미 제공 안내', expanded=True):
         st.markdown('**AI 학습:** 본 프로그램은 논문 분석 과정에서 생성형 AI를 사용하지 않으며, 입력된 연구자료를 AI 학습에 활용하지 않습니다.')
         st.markdown('**한글 의미 제공:** 자체 구축한 한·영 키워드 용어집을 기반으로 제공하며, 외부 AI 및 번역 서비스를 이용하지 않습니다. 제공되는 한글 의미는 참고용입니다.')
@@ -405,15 +414,6 @@ def main():
     choice=st.session_state[selection_key]
     st.subheader(f'SDG {choice}. {NAMES[choice-1]} — 키워드 후보')
     st.caption('검색식 충족 후보' if choice in hits else '추가 관련 키워드')
-    st.markdown('**키워드 추천 기준 안내**')
-    st.markdown("""
-- **우선 검토 후보:** 연구 목적·결과·결론 등 핵심 구역에 근거가 있어 우선 검토할 수 있는 키워드입니다.
-- **관련 후보:** 해당 SDG와 관련될 가능성이 있어 연구 내용에 따라 활용할 수 있는 키워드입니다.
-- **검토 필요:** 실제 연구 내용 및 해당 SDG와의 관련성을 직접 확인해야 하는 키워드입니다.
-- **문맥 근거용:** 원문 문맥을 확인하기 위한 참고자료입니다.
-- **추가 관련 키워드 / 관련 문맥 확인:** 자체 한·영 용어집의 확장 검색에서 발견된 표현입니다.
-""")
-    st.caption('추천 구분은 규칙 기반 검토 안내이며, 해당 SDG와의 관련성을 확정하는 것은 아닙니다.')
     groups=group_candidates(choice,suggestions,sdg_evidence,context_rows)
     if not groups:
         st.info('표현 근거 미검출 — 원문을 확인하세요.')
