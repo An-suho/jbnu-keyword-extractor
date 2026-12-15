@@ -208,9 +208,19 @@ def numbers(records):
 def sections(records):
     return {'연구 목적·가설':[r for r in records if r['section'] in ('서론','구역 미확인') and PURPOSE.search(r['text'])], '연구 방법':[r for r in records if r['section']=='연구 방법' and (METHOD.search(r['text']) or re.search(r'\b(?:collected|measured|prepared|conducted|determined|extracted)\b|측정|실험|조사',r['text'],re.I))], '본 연구 결과 후보':[r for r in records if r['section']=='연구 결과' and (CHANGE.search(r['text']) or NUMBER.search(r['text']))], '결과·고찰 혼합 후보':[r for r in records if r['section']=='결과 및 고찰' and (CHANGE.search(r['text']) or NUMBER.search(r['text']))], '연구 결론':[r for r in records if r['section']=='결론']}
 
+# Only application-owned, per-session research data is removed.
+_RESEARCH_PREFIXES = ('goal58_', 'sdg_picker586_', 'last_picker586_', 'fallback586_', 'pick58_', 'jbnu_input_text_', 'jbnu_input_file_')
+def clear_research_state(state, *, reset_input=False):
+    for key in list(state.keys()):
+        if key in ('pdf55', 'v591') or any(key.startswith(p) for p in _RESEARCH_PREFIXES if reset_input or not p.startswith('jbnu_input_')):
+            del state[key]
+    if reset_input:
+        # New widget identities prevent the old upload/text from being restored on rerun.
+        state['jbnu_input_generation'] = state.get('jbnu_input_generation', 0) + 1
+
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.9.10',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.0',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -282,9 +292,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.9.10</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.0</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.9.10')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.0')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     with st.sidebar.expander('이용 안내', expanded=False):
         st.info('추출된 키워드 중 실제 연구 내용과 일치하는 용어를 활용하여 초록을 작성할 경우, 해당 SDG 관련 논문으로 분류될 가능성이 있습니다.')
@@ -300,13 +310,26 @@ def main():
 - **추가 관련 키워드 / 관련 문맥 확인:** 자체 한·영 용어집의 확장 검색에서 발견된 표현입니다.
 """)
         st.caption('추천 구분은 규칙 기반 검토 안내이며, 해당 SDG와의 관련성을 확정하는 것은 아닙니다.')
+    with st.sidebar.expander('자료 출처', expanded=False):
+        st.markdown('[Elsevier 2025 Sustainable Development Goals (SDGs) Mapping](https://elsevier.digitalcommonsdata.com/datasets/p52c7d3hfs/1)')
+        st.caption('Guillaume Roberge · Chris James | 2025.04.24 | Version 1 | DOI: 10.17632/p52c7d3hfs.1 | CC BY 4.0')
+        st.caption('SDG 1~16 검색식을 본문 분석에 적용하며, 국문·영문 확장 검색 및 한글 의미는 자체 용어집을 사용합니다.')
+    generation=st.session_state.get('jbnu_input_generation',0)
+    def reset_research():
+        clear_research_state(st.session_state,reset_input=True)
+        st.session_state['jbnu_reset_notice']=True
+    if st.session_state.pop('jbnu_reset_notice',False):
+        st.success('입력 자료와 분석 결과를 초기화했습니다.')
     st.subheader('01  논문 입력')
     mode=st.radio('논문 입력 방식',['본문 직접 입력','PDF / TXT 업로드'],horizontal=True)
     pages=[]
     if mode=='본문 직접 입력':
-        text=st.text_area('논문 본문',height=300); pages=[('-',text)] if text.strip() else []
+        st.session_state.pop('pdf55',None)
+        text=st.text_area('논문 본문',height=300,key=f'jbnu_input_text_{generation}'); pages=[('-',text)] if text.strip() else []
     else:
-        f=st.file_uploader('논문 파일',type=['pdf','txt'])
+        f=st.file_uploader('논문 파일',type=['pdf','txt'],key=f'jbnu_input_file_{generation}')
+        if not f or not f.name.lower().endswith('.pdf'):
+            st.session_state.pop('pdf55',None)
         if f:
             try:
                 if f.name.lower().endswith('.pdf'):
@@ -326,11 +349,19 @@ def main():
                     try: t=b.decode('utf-8-sig')
                     except UnicodeDecodeError: t=b.decode('cp949')
                     pages=[('-',t)]
-            except Exception as e: st.error(f'파일 읽기 오류: {e}')
-    st.caption('공개 가능한 자료만 입력하세요. 스캔 PDF나 복잡한 편집은 텍스트 추출 오류가 발생할 수 있습니다.')
+            except Exception:
+                st.session_state.pop('pdf55',None)
+                st.error('파일을 읽지 못했습니다. 파일 형식과 손상 여부를 확인하세요.')
+    st.caption('공개 가능한 자료만 입력하세요. 외부 클라우드에서 처리되므로 미공개·기밀 자료는 입력하지 마세요. 스캔 PDF나 복잡한 편집은 텍스트 추출 오류가 발생할 수 있습니다.')
     sig=hashlib.sha256(repr((pages,exclude)).encode()).hexdigest()
+    previous=st.session_state.get('v591')
+    if previous and previous[0]!=sig:
+        st.session_state.pop('v591',None)
+        for key in list(st.session_state.keys()):
+            if key.startswith(_RESEARCH_PREFIXES[:5]):
+                del st.session_state[key]
     a,b=st.columns(2)
-    if b.button('분석 결과 초기화',use_container_width=True): st.session_state.pop('v591',None)
+    b.button('입력 및 분석 결과 초기화',use_container_width=True,on_click=reset_research)
     if a.button('핵심 키워드 및 SDGs 분석',type='primary',use_container_width=True):
         st.session_state.pop('v591',None)
         if not any(t.strip() for _,t in pages): st.warning('본문을 입력하세요.')
