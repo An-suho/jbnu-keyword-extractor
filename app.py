@@ -234,9 +234,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.8</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.8.1</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.8')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.8.1')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     st.sidebar.divider()
     st.sidebar.markdown('**이용 안내**')
@@ -309,28 +309,31 @@ def main():
     selection_key='goal58_'+sig
     if st.session_state.get(selection_key) not in goals:
         st.session_state[selection_key]=goals[0]
-    # Native Streamlit buttons provide keyboard and click support. The SDG image
-    # is the button background, so clicking the image itself selects the goal.
+    # A native button is the entire image card, including its text label.
+    def select_goal(n):
+        st.session_state[selection_key] = n
     styles=[]
     for n in goals:
         path=root/f'logo-{n}_120x120_png.png'
-        selector=f'.st-key-sdg58_card_{n} button'
+        selector=f'.st-key-sdg58_card_{n} button, .st-key-goal_button58_{n} button'
+        parts=selector.split(', ')
+        rules='width:100%;white-space:normal;line-height:1.25;background-color:#fff!important;color:#172b45!important;border:2px solid #cbd5e1;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;'
+        styles.append(selector+'{'+rules+'}')
         if path.is_file():
             data=base64.b64encode(path.read_bytes()).decode('ascii')
-            styles.append(selector+'{background-image:url("data:image/png;base64,'+data+'");background-repeat:no-repeat;background-position:center 12px;background-size: min(92px, 75%) auto;padding:116px 5px 10px;min-height:154px;}')
-        styles.append(selector+'{width:100%;white-space:normal;line-height:1.25;background-color:#fff;color:#172b45;border:2px solid #cbd5e1;border-radius:12px;}')
-        styles.append(selector+':hover,'+selector+':focus-visible{border-color:#004386;color:#004386;background-color:#f0f6ff;}')
+            styles.append(', '.join(x+'::before' for x in parts)+'{content:"";display:block;width:92px;max-width:100%;height:92px;flex-shrink:0;background-image:url("data:image/png;base64,'+data+'");background-size:contain;background-position:center;background-repeat:no-repeat;pointer-events:none;}')
+            styles.append(selector+'{min-height:150px;padding:10px 5px;}')
+        if st.session_state[selection_key]==n:
+            styles.append(selector+'{border:3px solid #004386!important;background-color:#edf5ff!important;}')
+        styles.append(', '.join(x+':hover' for x in parts)+'{border-color:#004386!important;}')
     st.markdown('<style>'+''.join(styles)+'</style>',unsafe_allow_html=True)
     for start in range(0,len(goals),4):
-        batch=goals[start:start+4]
         cols=st.columns(4)
-        for col,n in zip(cols,batch):
+        for col,n in zip(cols,goals[start:start+4]):
             with col:
                 with st.container(key=f'sdg58_card_{n}'):
-                    if st.button(f'SDG {n} · {NAMES[n-1]}',key=f'goal_button58_{n}',use_container_width=True):
-                        st.session_state[selection_key]=n
+                    st.button(f'SDG {n} · {NAMES[n-1]}',key=f'goal_button58_{n}',use_container_width=True,on_click=select_goal,args=(n,))
     choice=st.session_state[selection_key]
-    st.markdown(f'<style>.st-key-sdg58_card_{choice} button{{border:3px solid #004386!important;box-shadow:0 0 0 2px #00438622;background-color:#edf5ff!important;}}</style>',unsafe_allow_html=True)
     st.subheader(f'SDG {choice}. {NAMES[choice-1]} — 키워드 후보')
     st.caption('검색식 충족 후보' if choice in hits else '보완 검색 후보')
     groups=group_candidates(choice,suggestions,sdg_evidence,context_rows)
