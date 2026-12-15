@@ -210,7 +210,7 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.9.2',page_icon='🔍',layout='wide')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.9.3',page_icon='🔍',layout='wide')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -282,9 +282,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.9.2</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.9.3</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.9.2')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.9.3')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     st.sidebar.divider()
     with st.expander('AI 학습 및 한글 의미 제공 안내', expanded=True):
@@ -404,7 +404,7 @@ def main():
                         st.rerun()
     choice=st.session_state[selection_key]
     st.subheader(f'SDG {choice}. {NAMES[choice-1]} — 키워드 후보')
-    st.caption('검색식 충족 후보' if choice in hits else '보완 검색 후보')
+    st.caption('검색식 충족 후보' if choice in hits else '추가 관련 키워드')
     groups=group_candidates(choice,suggestions,sdg_evidence,context_rows)
     if not groups:
         st.info('표현 근거 미검출 — 원문을 확인하세요.')

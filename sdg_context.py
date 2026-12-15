@@ -82,7 +82,7 @@ def group_candidates(goal, suggestions, evidence, context):
             if e['SDG']==goal and e['본문 표현']==r['본문 표현']: g['evidence'][sentence_key(e['문장 번호'])]=e
     for r in context:
         if r['SDG']!=goal: continue
-        g=get(r['영문 대응 표현'],r['한글 의미']); g['sources'].add('한·영 보완 검색'); g['tiers'].add('관련 문맥 확인' if norm(r['영문 대응 표현']) in TECHNICAL else '보완 후보'); g['eligible']=True
+        g=get(r['영문 대응 표현'],r['한글 의미']); g['sources'].add('국문·영문 확장 검색'); g['tiers'].add('관련 문맥 확인' if norm(r['영문 대응 표현']) in TECHNICAL else '추가 관련 키워드'); g['eligible']=True
         g['evidence'].setdefault(sentence_key(r['문장 번호']),r)
     out=[]
     for g in groups.values():
