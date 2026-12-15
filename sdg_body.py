@@ -166,6 +166,66 @@ energy efficiency|에너지 효율
 water pollution|수질오염
 food waste|음식물 쓰레기""".splitlines())
 
+KOREAN.update(dict(line.split('|',1) for line in """water|물
+waters|수역
+ecosystem|생태계
+ecosystems|생태계
+conservation|보전
+agricultural productivity|농업 생산성
+supplies|공급품·공급(문맥 확인)
+food|식량·식품
+soil|토양
+plant|식물
+plants|식물
+crop|작물
+crops|작물
+species|종
+habitat|서식지
+habitats|서식지
+forest|산림
+forests|산림
+wetland|습지
+wetlands|습지
+pollution|오염
+pollutant|오염물질
+pollutants|오염물질
+wastewater|폐수
+wastewater treatment|폐수 처리
+water resources|수자원
+water conservation|물 보전
+water use efficiency|물 이용 효율
+irrigation|관개
+freshwater|담수
+groundwater|지하수
+surface water|지표수
+resource|자원
+resources|자원
+resource efficiency|자원 효율
+material|소재·물질
+materials|소재·물질
+technology|기술
+technologies|기술
+community|군집·공동체
+communities|군집·공동체
+emission|배출
+emissions|배출
+carbon emissions|탄소 배출
+carbon dioxide|이산화탄소
+co2 emission reduction|이산화탄소 배출 감소
+solar energy|태양에너지
+photocatalyst|광촉매
+photocatalysts|광촉매
+fuel efficiency|연료 효율
+energy conversion efficiency|에너지 전환 효율
+nitrogen|질소
+phosphorus|인
+soil organic carbon|토양 유기탄소
+nutrient cycling|양분 순환
+recycling|재활용
+renewable resources|재생가능 자원
+sustainable agriculture|지속가능한 농업
+sustainable manufacturing|지속가능한 제조""".splitlines()))
+
 def evidence_order(row):
     section = row['구역']
     if section == '서론' and PURPOSE.search(row['원문 근거']): return 0

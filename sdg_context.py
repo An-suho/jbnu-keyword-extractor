@@ -1,6 +1,7 @@
 """Local bilingual supplementary rules; not Elsevier classification."""
 import re
 from collections import Counter
+from sdg_body import KOREAN
 RULES = [
 (1,'빈곤 감소','poverty reduction',r'빈곤\s*(?:감소|완화|퇴치)|poverty reduction|poverty alleviation'),
 (2,'식량 안보','food security',r'식량\s*안보|food security'),(2,'작물 수확량','crop yield',r'작물\s*(?:수확량|생산성)|벼\s*(?:수확량|생산성)|crop yields?|rice (?:yield|productivity)'),(2,'토양 비옥도','soil fertility',r'토양\s*비옥도|soil fertility'),(2,'지속가능한 농업','sustainable agriculture',r'지속\s*가능한\s*농업|sustainable agriculture'),
@@ -57,13 +58,19 @@ def group_candidates(goal, suggestions, evidence, context):
         # Existing search evidence uses comma-separated strings; context uses integers.
         return tuple(int(n) for n in re.findall(r'\d+', str(value)))
     def norm(word): return re.sub(r'\s+',' ',word.strip().casefold())
+    plurals={'ecosystems':'ecosystem','fertilizers':'fertilizer','materials':'material','technologies':'technology','communities':'community','species':'species','crops':'crop','plants':'plant','pollutants':'pollutant','emissions':'emission','resources':'resource','habitats':'habitat','forests':'forest','wetlands':'wetland','photocatalysts':'photocatalyst'}
+    def canonical_word(word):
+        parts=norm(word).split()
+        if parts: parts[-1]=plurals.get(parts[-1],parts[-1])
+        return ' '.join(parts)
     aliases={}
     for r in context:
         if r['SDG']==goal:
             canonical=norm(r['영문 대응 표현'])
             for w in (r['본문 표현'],r['한글 의미'],r['영문 대응 표현']): aliases[norm(w)]=canonical
     def get(word,ko):
-        k=aliases.get(norm(word),norm(word))
+        k=canonical_word(aliases.get(norm(word),norm(word)))
+        if not ko or '미등록' in ko: ko=KOREAN.get(k,ko)
         if k not in groups: groups[k]={'키워드 후보':k,'한글 의미':ko,'sources':set(),'tiers':set(),'evidence':{},'eligible':False}
         g=groups[k]
         if not g['한글 의미'] or '미등록' in g['한글 의미']: g['한글 의미']=ko
@@ -81,4 +88,4 @@ def group_candidates(goal, suggestions, evidence, context):
     for g in groups.values():
         ev=sorted(g['evidence'].values(),key=lambda r:({'연구 결과':0,'결론':1,'결과 및 고찰':2,'서론':3}.get(r['구역'],4),sentence_key(r['문장 번호'])))
         out.append({'키워드 후보':g['키워드 후보'],'한글 의미':g['한글 의미'],'검색 출처':' · '.join(sorted(g['sources'])),'검토 구분':' · '.join(sorted(g['tiers'])),'근거 문장 수':len(ev),'eligible':g['eligible'],'evidence':ev})
-    return sorted(out,key=lambda r:(not r['eligible'],-r['근거 문장 수'],r['키워드 후보']))
+    return sorted(out,key=lambda r:(not r['eligible'], '우선 검토 후보' not in r['검토 구분'], '검토 필요' in r['검토 구분'], -len(r['키워드 후보'].split()),-r['근거 문장 수'],r['키워드 후보']))

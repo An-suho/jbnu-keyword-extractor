@@ -45,8 +45,36 @@ def heading(line):
         return '본문 기타'
     return None
 
+# Filter publication metadata before either SDG search sees the text.
+META_START = re.compile(r'^\s*[*†‡¹²³\d. ]*(?:correspondence(?:\s+to)?|corresponding authors?|author affiliations?|affiliations?|교신\s*저자|저자\s*소속)\s*(?:[:：]|$)', re.I)
+LICENSE_START = re.compile(r'^\s*(?:©|copyright\b|open access\s+this article)', re.I)
+META_LINE = re.compile(r'^\s*(?:https?://(?:doi\.org|creativecommons\.org)/|doi\s*:|(?:received|accepted|published online)\s*:|research open access\s*$)|^[^\s@]+@[^\s@]+\.[a-z]{2,}\s*$', re.I)
+AFFILIATION = re.compile(r'^\s*[¹²³⁴⁵⁶⁷⁸⁹\d]+\s*(?:department|school|college|faculty|institute|university|state key laboratory|[A-Z][a-z]+ .*?(?:university|laboratory|centre|center|institute|academy))\b',re.I)
+
+def clean_metadata_lines(lines):
+    # Only discard a multi-line block when an explicit research heading bounds it.
+    # Without a reliable boundary, discard individually identifiable lines only.
+    out=[]; i=0
+    while i<len(lines):
+        line=lines[i]
+        if META_START.search(line) or LICENSE_START.search(line):
+            boundary=next((j for j in range(i+1,len(lines)) if heading(lines[j]) or re.match(r'^(?:abstract|summary|초\s*록|요\s*약)\s*[:：.]',lines[j],re.I)),None)
+            if boundary is not None:
+                # Do not swallow prose between an isolated contact line and a distant heading.
+                block=lines[i:boundary]
+                plausible=len(block)<=35 and not any(re.search(r'\b(?:we (?:found|observed|investigated)|our (?:results|findings)|this study (?:investigated|examined))\b|본 연구(?:에서는|는)',x,re.I) for x in block)
+                if plausible:
+                    i=boundary; continue
+            i+=1; continue
+        if META_LINE.search(line) or AFFILIATION.search(line):
+            i+=1; continue
+        out.append(line); i+=1
+    return out
+
 def prepare(pages, exclude=True):
     page_lines = [(p, [x.strip() for x in t.splitlines() if x.strip()]) for p,t in pages]
+    if page_lines:
+        p, ls = page_lines[0]; page_lines[0] = (p, clean_metadata_lines(ls))
     edges = Counter(x for _, ls in page_lines for x in set(ls[:2]+ls[-2:]))
     has_intro = any(heading(l)=='서론' for _,ls in page_lines for l in ls)
     active = True
@@ -166,7 +194,7 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.8.6',page_icon='🔍',layout='wide')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.9',page_icon='🔍',layout='wide')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -238,9 +266,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.8.6</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.9</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.8.6')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.9')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     st.sidebar.divider()
     st.markdown('**이용 안내**')
@@ -275,9 +303,9 @@ def main():
     st.caption('공개 가능한 자료만 입력하세요. 스캔 PDF나 복잡한 편집은 텍스트 추출 오류가 발생할 수 있습니다.')
     sig=hashlib.sha256(repr((pages,exclude)).encode()).hexdigest()
     a,b=st.columns(2)
-    if b.button('분석 결과 초기화',use_container_width=True): st.session_state.pop('v58',None)
+    if b.button('분석 결과 초기화',use_container_width=True): st.session_state.pop('v59',None)
     if a.button('핵심 키워드 및 SDGs 분석',type='primary',use_container_width=True):
-        st.session_state.pop('v58',None)
+        st.session_state.pop('v59',None)
         if not any(t.strip() for _,t in pages): st.warning('본문을 입력하세요.')
         else:
             rec,intro,fallback=safe_prepare(pages,exclude)
@@ -288,9 +316,9 @@ def main():
                     bar.progress(step/total,text=f'SDG {goal} 분석 완료 ({step}/{total})')
                 with st.spinner('논문 및 SDGs 분석 중'):
                     sdg_result=analyze_sdgs(rec,progress=update)
-                    st.session_state['v58']=(sig,rec,intro,fallback,sdg_result,context_candidates(rec))
+                    st.session_state['v59']=(sig,rec,intro,fallback,sdg_result,context_candidates(rec))
                 bar.empty()
-    result=st.session_state.get('v58')
+    result=st.session_state.get('v59')
     if not result:
         footer(); return
     if result[0]!=sig:
