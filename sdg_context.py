@@ -37,3 +37,45 @@ def context_candidates(records):
                 else: status='방법·기타 문맥 후보'
                 rows.append({'SDG':g,'본문 표현':m.group(),'한글 의미':ko,'영문 대응 표현':en,'근거 구분':status,'구역':section,'PDF 페이지':r['page'],'문장 번호':r['id'],'원문 근거':r['raw']})
     return sorted(rows,key=lambda x:(x['SDG'],x['문장 번호'],x['본문 표현']))
+
+# Energy-specific additions: technical terms remain candidates, not evidence of SDG contribution.
+EXTRA_RULES = [
+(7,'태양에너지','solar energy',r'태양\s*(?:광|에너지)|\bsolar (?:energy|light|radiation)\b|\bsunlight\b'),
+(7,'물 분해','water splitting',r'물\s*분해|수분해|\bwater[- ]splitting\b'),
+(7,'광촉매','photocatalyst',r'광\s*촉매|\bphotocatalysts?\b|\bphotocatalysis\b'),
+(7,'에너지 전환 효율','energy conversion efficiency',r'에너지\s*전환\s*효율|\benergy conversion efficienc(?:y|ies)\b'),
+(7,'광전기화학','photoelectrochemistry',r'광\s*전기\s*화학|\bphotoelectrochem\w*\b'),
+(7,'태양광 수소 생산','solar hydrogen production',r'태양광\s*(?:기반\s*|이용\s*)?수소\s*생산|\bsolar hydrogen production\b'),
+]
+PATTERNS.extend((g,k,e,re.compile(p,re.I)) for g,k,e,p in EXTRA_RULES)
+# Generic technical terms are supplementary candidates, not automatic recommendations.
+TECHNICAL={'photocatalyst','water splitting','photoelectrochemistry'}
+
+def group_candidates(goal, suggestions, evidence, context):
+    groups={}
+    def norm(word): return re.sub(r'\s+',' ',word.strip().casefold())
+    aliases={}
+    for r in context:
+        if r['SDG']==goal:
+            canonical=norm(r['영문 대응 표현'])
+            for w in (r['본문 표현'],r['한글 의미'],r['영문 대응 표현']): aliases[norm(w)]=canonical
+    def get(word,ko):
+        k=aliases.get(norm(word),norm(word))
+        if k not in groups: groups[k]={'키워드 후보':k,'한글 의미':ko,'sources':set(),'tiers':set(),'evidence':{},'eligible':False}
+        g=groups[k]
+        if not g['한글 의미'] or '미등록' in g['한글 의미']: g['한글 의미']=ko
+        return g
+    for r in suggestions:
+        if r['SDG']!=goal: continue
+        g=get(r['본문 표현'],r['한글 의미']); g['sources'].add('기존 검색식'); g['tiers'].add(r['추천 구분']); g['eligible'] |= r['추천 구분']!='문맥 근거용'
+        for e in evidence:
+            if e['SDG']==goal and e['본문 표현']==r['본문 표현']: g['evidence'][e['문장 번호']]=e
+    for r in context:
+        if r['SDG']!=goal: continue
+        g=get(r['영문 대응 표현'],r['한글 의미']); g['sources'].add('한·영 보완 검색'); g['tiers'].add('관련 문맥 확인' if norm(r['영문 대응 표현']) in TECHNICAL else '보완 후보'); g['eligible']=True
+        g['evidence'].setdefault(r['문장 번호'],r)
+    out=[]
+    for g in groups.values():
+        ev=sorted(g['evidence'].values(),key=lambda r:({'연구 결과':0,'결론':1,'결과 및 고찰':2,'서론':3}.get(r['구역'],4),r['문장 번호']))
+        out.append({'키워드 후보':g['키워드 후보'],'한글 의미':g['한글 의미'],'검색 출처':' · '.join(sorted(g['sources'])),'검토 구분':' · '.join(sorted(g['tiers'])),'근거 문장 수':len(ev),'eligible':g['eligible'],'evidence':ev})
+    return sorted(out,key=lambda r:(not r['eligible'],-r['근거 문장 수'],r['키워드 후보']))
