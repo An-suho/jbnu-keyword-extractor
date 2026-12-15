@@ -1,5 +1,7 @@
 import re
 import hashlib
+import base64
+from html import escape
 from pathlib import Path
 from sdg_body import analyze as analyze_sdgs, NAMES, recommend
 from collections import Counter, defaultdict
@@ -132,14 +134,58 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.1',page_icon='🔍',layout='wide')
-    st.title('JBNU Research Keyword Explorer 5.1')
-    st.subheader('전북대학교 논문 핵심 키워드 자동 추출 시스템')
-    st.info('논문 구역별 핵심정보와 원문 근거를 제공하는 규칙 기반 검증용 프로그램입니다.')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.2',page_icon='🔍',layout='wide')
+    st.markdown("""
+    <style>
+    .block-container {max-width: 1320px; padding-top: 2.7rem; padding-bottom: 3rem;}
+    .jb-hero {background: linear-gradient(115deg,#102b50,#173b60 65%,#48254d); color:#fff; border-radius:20px; padding:30px 34px; display:flex; gap:22px; align-items:center; margin-bottom:20px; border:1px solid #47617d;}
+    .jb-hero img {width:82px;height:82px;object-fit:contain;background:white;border-radius:50%;padding:4px;flex-shrink:0;}
+    .jb-kicker {font-size:11px;letter-spacing:.18em;color:#b9d4ee;font-weight:700;}
+    .jb-title {font-size:clamp(22px,3vw,34px);font-weight:800;line-height:1.25;margin:7px 0;letter-spacing:-.035em;}
+    .jb-sub {font-size:15px;color:#e0e8f4;margin-top:6px;}
+    .jb-version {display:inline-block;background:#ffffff19;color:#fff;font-size:11px;border:1px solid #ffffff40;padding:3px 9px;border-radius:20px;margin-top:12px;}
+    .jb-features {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 24px;}
+    .jb-feature {background:var(--secondary-background-color,#252a33);border:1px solid #8294aa38;border-radius:12px;padding:16px;min-height:96px;}
+    .jb-feature b {display:block;font-size:15px;margin:7px 0 4px;}.jb-feature small {opacity:.75;font-size:12px;}.jb-index {color:#829cc4;font-size:11px;font-weight:800;letter-spacing:.1em;}
+    [data-testid="stMetric"] {background:var(--secondary-background-color,#252a33);border:1px solid #8294aa38;border-radius:14px;padding:15px 17px;border-top:3px solid #507eb5;}
+    [data-testid="stMetricValue"] {font-weight:750;letter-spacing:-.04em;}
+    [data-testid="stSidebar"] {border-right:1px solid #8294aa30;}
+    .stButton button[kind="primary"] {background:#a6165f;border-color:#a6165f;color:white;font-weight:700;border-radius:9px;min-height:44px;}
+    .stButton button[kind="primary"]:hover {background:#86124d;border-color:#86124d;}
+    .stButton button,.stDownloadButton button {border-radius:9px;}
+    [data-testid="stDataFrame"] {border-radius:10px;overflow:hidden;}
+    [data-baseweb="tab-list"] {gap:6px;flex-wrap:wrap;}
+    [data-baseweb="tab"] {padding:9px 12px;border-radius:8px 8px 0 0;}
+    .jb-evidence {border:1px solid #8294aa38;border-left:3px solid #507eb5;border-radius:9px;background:var(--secondary-background-color,#252a33);padding:14px 17px;margin:8px 0 12px;}
+    .jb-meta {font-size:12px;opacity:.78;margin-bottom:7px;font-weight:600;}
+    .jb-quote {font-size:14px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;}
+    .jb-sdgs {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:9px;margin:14px 0 22px;}
+    .jb-goal {border:1px solid #8294aa38;background:var(--secondary-background-color,#252a33);border-radius:10px;padding:9px;text-align:center;min-width:0;}
+    .jb-goal img {width:58px;max-width:100%;border-radius:5px;}.jb-goal small {display:block;font-size:11px;margin-top:5px;overflow-wrap:anywhere;}.jb-goal strong {display:block;font-size:12px;}
+    @media(max-width:800px){.jb-features{grid-template-columns:repeat(2,minmax(0,1fr));}.jb-sdgs{grid-template-columns:repeat(4,minmax(0,1fr));}.jb-hero{padding:20px;gap:12px;}.jb-hero img{width:56px;height:56px;}}
+    </style>
+    """,unsafe_allow_html=True)
+    root=Path(__file__).resolve().parent
+    def img_tag(path, alt):
+        if not path.is_file(): return ''
+        return '<img alt="'+escape(alt,quote=True)+'" src="data:image/png;base64,'+base64.b64encode(path.read_bytes()).decode()+'">'
+    def evidence_card(meta, raw):
+        # Display-only whitespace normalization; the exported source remains unchanged.
+        text=re.sub(r'\s+',' ',str(raw)).strip()
+        st.markdown('<div class="jb-evidence"><div class="jb-meta">'+escape(str(meta))+'</div><div class="jb-quote">'+escape(text)+'</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">VERSION 5.2 · SDG 01–16</span></div></div>',unsafe_allow_html=True)
+    features=[('01','SDGs 키워드 탐색','SDG 1~16 검색조건 분석'),('02','핵심 연구용어','논문 본문 기반 키워드 추출'),('03','원문 근거 추적','PDF 페이지 및 문장 확인'),('04','초록 작성 지원','연구 목적·결과·수치 검토')]
+    st.markdown('<div class="jb-features">'+''.join('<div class="jb-feature"><span class="jb-index">'+n+'</span><b>'+title+'</b><small>'+desc+'</small></div>' for n,title,desc in features)+'</div>',unsafe_allow_html=True)
+    st.sidebar.header('분석 설정')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.2')
     auto=st.sidebar.radio('키워드 선정 방식',['자동 선별','개수 직접 설정'])=='자동 선별'
     limit=50 if auto else st.sidebar.slider('최대 키워드 개수',5,50,25)
     st.sidebar.caption('자동 선별: 상대점수 기준, 최대 50개 안전 제한. 정확도 보장 아님.')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
+    st.sidebar.divider()
+    st.sidebar.markdown('**이용 안내**')
+    st.sidebar.caption('공개 가능한 자료만 입력하세요. 자동 추출 후보는 반드시 원문과 대조하세요. SDG 17은 분석 범위에서 제외됩니다.')
+    st.subheader('01  논문 입력')
     mode=st.radio('논문 입력 방식',['본문 직접 입력','PDF / TXT 업로드'],horizontal=True)
     pages=[]
     if mode=='본문 직접 입력':
@@ -161,9 +207,9 @@ def main():
     st.caption('공개 가능한 자료만 입력하세요. 스캔 PDF, 표·그림, 복잡한 다단 편집은 누락 또는 순서 오류가 발생할 수 있습니다.')
     sig=hashlib.sha256(repr((pages,exclude,limit,auto)).encode()).hexdigest()
     a,b=st.columns(2)
-    if b.button('분석 결과 초기화'): st.session_state.pop('v51',None)
-    if a.button('핵심 키워드 분석',type='primary'):
-        st.session_state.pop('v51',None)
+    if b.button('분석 결과 초기화',use_container_width=True): st.session_state.pop('v52',None)
+    if a.button('핵심 키워드 및 SDGs 분석',type='primary',use_container_width=True):
+        st.session_state.pop('v52',None)
         if not any(t.strip() for _,t in pages): st.warning('본문을 입력하세요.')
         else:
             rec,intro=prepare(pages,exclude)
@@ -174,9 +220,9 @@ def main():
                     bar.progress(step/total,text=f'SDG {goal} 분석 완료 ({step}/{total})')
                 with st.spinner('논문 및 SDGs 분석 중'):
                     sdg_result=analyze_sdgs(rec,progress=update)
-                    st.session_state['v51']=(sig,rec,intro,keywords(rec,limit,auto),numbers(rec),sections(rec),sdg_result)
+                    st.session_state['v52']=(sig,rec,intro,keywords(rec,limit,auto),numbers(rec),sections(rec),sdg_result)
                 bar.empty()
-    result=st.session_state.get('v51')
+    result=st.session_state.get('v52')
     if not result: return
     if result[0]!=sig: st.info('입력 또는 설정 변경: 다시 분석하세요.'); return
     _,rec,intro,keys,nums,sects,sdgs=result
@@ -185,27 +231,41 @@ def main():
     if exclude and not intro: st.warning('서론 제목 미검출: 기존 초록 및 출판정보가 완전히 제외되었는지 확인하세요.')
     count=Counter(r['section'] for r in rec)
     if '연구 결과' not in count and '결과 및 고찰' not in count: st.warning('결과 구역 미검출: 연구성과 자동 분류에 제한이 있습니다.')
-    cols=st.columns(4)
-    for col,label,val in zip(cols,['분석 단어 수','핵심 키워드','분석 문장 후보','수치 후보'],[sum(len(TOKEN.findall(r['text'])) for r in rec),len(keys),len(rec),len(nums)]): col.metric(label,val)
+    st.divider()
+    st.subheader('02  분석 결과 요약')
+    cols=st.columns(5)
+    hits=sum(r['상태']=='본문 검색조건 충족 후보' for r in sdg_summary)
+    for col,label,val in zip(cols,['분석 단어','핵심 키워드','SDG 조건 충족 후보','분석 문장','수치 후보'],[sum(len(TOKEN.findall(r['text'])) for r in rec),len(keys),hits,len(rec),len(nums)]): col.metric(label,f'{val:,}')
     with st.expander('본문 구역 인식 현황'): st.dataframe(pd.DataFrame(list(count.items()),columns=['구역','문장 후보 수']),hide_index=True)
     ts,t1,t2,t3,t4,t5=st.tabs(['SDGs 키워드 분석','핵심 키워드','원문 추출 근거','초록 작성 지원','정량적 연구정보','통합 보고서'])
     lookup={r['id']:r for r in rec}
     def show(r):
-        st.caption(f"{r['section']} | PDF {r['page']} | 문장 {r['id']}"); st.text(r['raw'])
+        evidence_card(f"{r['section']} | PDF {r['page']} | 문장 {r['id']}",r['raw'])
     keydf=pd.DataFrame([{k:v for k,v in x.items() if k!='ids'} for x in keys]); numdf=pd.DataFrame(nums)
     with ts:
         st.subheader('SDG 1~16 본문 검색조건 분석')
         st.info('기존 검색식의 제목·초록·저자키워드 검색 범위를 본문으로 바꾼 후보 분석입니다. Scopus 공식 분류가 아니며, 연구분야 조건은 입력되지 않아 판정 보류될 수 있습니다.')
-        st.dataframe(pd.DataFrame(sdg_summary),hide_index=True,use_container_width=True)
+        goal_cards=[]
+        for goal in sdg_summary:
+            n=goal['SDG']; status=goal['상태']
+            label='충족 후보' if status=='본문 검색조건 충족 후보' else ('미충족' if status=='본문 조건 미충족' else '확인 필요')
+            goal_cards.append('<div class="jb-goal">'+img_tag(root/f'logo-{n}_120x120_png.png',f'SDG {n}')+'<strong>SDG '+str(n)+'</strong><small>'+label+' · '+str(goal['표현 종류 수'])+'개</small></div>')
+        st.markdown('<div class="jb-sdgs">'+''.join(goal_cards)+'</div>',unsafe_allow_html=True)
+        with st.expander('SDG 1~16 전체 검색조건 상세표',expanded=True):
+            st.dataframe(pd.DataFrame(sdg_summary),hide_index=True,use_container_width=True)
         choice=st.selectbox('상세 확인할 SDG',range(1,17),format_func=lambda i:f'SDG {i}. {NAMES[i-1]}')
         icon=Path(__file__).resolve().parent/f'logo-{choice}_120x120_png.png'
-        if icon.exists(): st.image(str(icon),width=90)
+        cicon,ctitle=st.columns([1,9])
+        if icon.exists(): cicon.image(str(icon),width=85)
+        ctitle.subheader(f'SDG {choice}. {NAMES[choice-1]}')
+        ctitle.caption('본문 표현 · 추천 구분 · 원문 근거')
         rows=[r for r in sdg_evidence if r['SDG']==choice]
         if rows:
             df=pd.DataFrame(rows)
             grouped=pd.DataFrame([r for r in suggestions if r['SDG']==choice]).drop(columns='SDG')
             st.caption('추천 구분은 구역·표현의 구체성에 따른 검토 순서이며 실제 SDG 관련성을 확정하지 않습니다.')
-            st.dataframe(grouped,hide_index=True,use_container_width=True)
+            st.dataframe(grouped,hide_index=True,use_container_width=True,column_config={'본문 표현':st.column_config.TextColumn(width='medium'),'추천 구분':st.column_config.TextColumn(width='medium'),'쿼리 조건':st.column_config.TextColumn(width='medium')})
+            st.markdown('**초록 작성용 우선 검토 표현**')
             priority=grouped.loc[grouped['추천 구분']=='우선 검토 후보','본문 표현'].tolist()
             if priority:
                 st.code('; '.join(priority),language=None)
@@ -214,8 +274,7 @@ def main():
             word=st.selectbox('원문 확인할 표현',grouped['본문 표현'].unique())
             for r in rows:
                 if r['본문 표현']==word:
-                    st.caption(f"{r['구역']} | PDF {r['PDF 페이지']} | 문장 {r['문장 번호']} | {r['쿼리 조건']}")
-                    st.text(r['원문 근거'])
+                    evidence_card(f"{r['구역']} | PDF {r['PDF 페이지']} | 문장 {r['문장 번호']} | {r['쿼리 조건']}",r['원문 근거'])
             st.download_button('선택 SDG 추천 후보 CSV',grouped.to_csv(index=False).encode('utf-8-sig'),f'SDG{choice:02d}_Candidates.csv','text/csv')
         else: st.caption('충족한 검색조건의 근거가 없습니다. 미충족과 오류는 위 상태표에서 구분하세요.')
         if sdg_evidence:
@@ -247,7 +306,7 @@ def main():
             st.download_button('전체 수치 CSV 다운로드',numdf.to_csv(index=False).encode('utf-8-sig'),'JBNU_Numbers.csv','text/csv')
         else: st.caption('지원 형식의 수치 미검출')
     with t5:
-        report=['JBNU Research Keyword Explorer 5.1','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
+        report=['JBNU Research Keyword Explorer 5.2','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
         for x in keys:
             report.append(f"{x['키워드']} | {x['분류']}")
             for i in x['ids']:
