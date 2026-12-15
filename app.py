@@ -162,7 +162,7 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.7',page_icon='🔍',layout='wide')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.7.1',page_icon='🔍',layout='wide')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -237,14 +237,14 @@ def main():
     if False: st.markdown('<div class="jb-features">'+''.join('<div class="jb-feature"><span class="jb-index">'+n+'</span><b>'+title+'</b><small>'+desc+'</small></div>' for n,title,desc in features)+'</div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.7</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.7.1</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
     def scope_panel():
         cards=[]
         for n in range(1,17):
             cards.append('<div class="jb-goal">'+img_tag(root/f'logo-{n}_120x120_png.png',f'SDG {n}')+'<strong>SDG '+str(n)+'</strong><small>'+escape(NAMES[n-1])+'</small></div>')
         st.markdown('<div class="jb-scope"><div class="jb-scope-title">지속가능발전목표 분석 범위</div><div class="jb-scope-desc">SDG 1~16 관련 본문 표현을 탐색합니다. SDG 17은 이번 프로그램의 분석 범위에서 제외됩니다.</div><div class="jb-sdgs">'+''.join(cards)+'</div></div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.7')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.7.1')
     auto=st.sidebar.radio('키워드 선정 방식',['자동 선별','개수 직접 설정'])=='자동 선별'
     limit=50 if auto else st.sidebar.slider('최대 키워드 개수',5,50,25)
     st.sidebar.caption('자동 선별 최대 50개')
@@ -375,7 +375,7 @@ def main():
             st.download_button('전체 수치 CSV 다운로드',numdf.to_csv(index=False).encode('utf-8-sig'),'JBNU_Numbers.csv','text/csv')
         else: st.caption('지원 형식의 수치 미검출')
     with t5:
-        report=['JBNU Research Keyword Explorer 5.7','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
+        report=['JBNU Research Keyword Explorer 5.7.1','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
         for x in keys:
             report.append(f"{x['키워드']} | {x['분류']}")
             for i in x['ids']:

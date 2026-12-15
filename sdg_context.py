@@ -53,6 +53,9 @@ TECHNICAL={'photocatalyst','water splitting','photoelectrochemistry'}
 
 def group_candidates(goal, suggestions, evidence, context):
     groups={}
+    def sentence_key(value):
+        # Existing search evidence uses comma-separated strings; context uses integers.
+        return tuple(int(n) for n in re.findall(r'\d+', str(value)))
     def norm(word): return re.sub(r'\s+',' ',word.strip().casefold())
     aliases={}
     for r in context:
@@ -69,13 +72,13 @@ def group_candidates(goal, suggestions, evidence, context):
         if r['SDG']!=goal: continue
         g=get(r['본문 표현'],r['한글 의미']); g['sources'].add('기존 검색식'); g['tiers'].add(r['추천 구분']); g['eligible'] |= r['추천 구분']!='문맥 근거용'
         for e in evidence:
-            if e['SDG']==goal and e['본문 표현']==r['본문 표현']: g['evidence'][e['문장 번호']]=e
+            if e['SDG']==goal and e['본문 표현']==r['본문 표현']: g['evidence'][sentence_key(e['문장 번호'])]=e
     for r in context:
         if r['SDG']!=goal: continue
         g=get(r['영문 대응 표현'],r['한글 의미']); g['sources'].add('한·영 보완 검색'); g['tiers'].add('관련 문맥 확인' if norm(r['영문 대응 표현']) in TECHNICAL else '보완 후보'); g['eligible']=True
-        g['evidence'].setdefault(r['문장 번호'],r)
+        g['evidence'].setdefault(sentence_key(r['문장 번호']),r)
     out=[]
     for g in groups.values():
-        ev=sorted(g['evidence'].values(),key=lambda r:({'연구 결과':0,'결론':1,'결과 및 고찰':2,'서론':3}.get(r['구역'],4),r['문장 번호']))
+        ev=sorted(g['evidence'].values(),key=lambda r:({'연구 결과':0,'결론':1,'결과 및 고찰':2,'서론':3}.get(r['구역'],4),sentence_key(r['문장 번호'])))
         out.append({'키워드 후보':g['키워드 후보'],'한글 의미':g['한글 의미'],'검색 출처':' · '.join(sorted(g['sources'])),'검토 구분':' · '.join(sorted(g['tiers'])),'근거 문장 수':len(ev),'eligible':g['eligible'],'evidence':ev})
     return sorted(out,key=lambda r:(not r['eligible'],-r['근거 문장 수'],r['키워드 후보']))
