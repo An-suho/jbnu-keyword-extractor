@@ -243,7 +243,7 @@ def highlight61(raw, expression):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.1.1',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.1.2',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -313,9 +313,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.1.1</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.1.2</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.1.1')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.1.2')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     with st.sidebar.expander('이용 안내', expanded=False):
         st.info('추출된 키워드 중 실제 연구 내용과 일치하는 용어를 활용하여 초록을 작성할 경우, 해당 SDG 관련 논문으로 분류될 가능성이 있습니다.')
@@ -487,7 +487,12 @@ def main():
         if any(checked and w not in eligible for w,checked in zip(edited['키워드 후보'],edited['선택'])):
             st.caption('문맥 참고용 표현은 키워드 복사에서 제외됩니다.')
         if chosen: st.code('; '.join(chosen),language=None)
+        checked_words={w for w,checked in zip(edited['키워드 후보'],edited['선택']) if checked}
+        if not checked_words:
+            st.caption('키워드를 선택하면 해당 원문 근거가 표시됩니다.')
         for i,g in enumerate(groups):
+            if g['키워드 후보'] not in checked_words:
+                continue
             with st.expander(f"{g['키워드 후보']} · 원문 근거 {len(g['evidence'])}건"):
                 for r in g['evidence']:
                     evidence_card(f"{r['구역']} | PDF {r['PDF 페이지']} | 문장 {r['문장 번호']}",r['원문 근거'],r.get('본문 표현',''))
