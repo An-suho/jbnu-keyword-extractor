@@ -12,6 +12,7 @@ class BodyEvaluator(be.Evaluator):
     def __init__(self, text):
         super().__init__(be.Paper(abstract=text))
         self.positions = defaultdict(list)
+        self.start_cache = {}
         for i, token in enumerate(self.index.data['abstract'].tokens):
             self.positions[token].append(i)
 
@@ -28,7 +29,9 @@ class BodyEvaluator(be.Evaluator):
             idx = self.index.data['abstract']; q = be._query_tokens(query); hits = []
             if q:
                 pats = [be._compile_token_pattern(x) for x in q]
-                starts = self.positions.get(q[0], []) if not any(x in q[0] for x in '*?') else [i for token, pos in self.positions.items() if pats[0].fullmatch(token) for i in pos]
+                if q[0] not in self.start_cache:
+                    self.start_cache[q[0]] = self.positions.get(q[0], []) if not any(x in q[0] for x in '*?') else [i for token, pos in self.positions.items() if pats[0].fullmatch(token) for i in pos]
+                starts = self.start_cache[q[0]]
                 for i in starts:
                     j = i+len(q)-1
                     if j < len(idx.tokens) and all(p.fullmatch(idx.tokens[i+k]) for k,p in enumerate(pats)):
@@ -106,13 +109,64 @@ def recommend(evidence, summary):
     for (goal,word),rows in groups.items():
         core=[r for r in rows if (r['구역'] in ('연구 결과','결론','결과 및 고찰') or (r['구역']=='서론' and PURPOSE.search(r['원문 근거']))) and not CITED.search(r['원문 근거'])]
         ambiguous = word in GENERIC or len(word.split()) == 1 or len(goalsets[word])>1
-        if statuses.get(goal) != '본문 검색조건 충족 후보' or ambiguous:
+        prox = any(re.search(r'\b(?:W|PRE)/\d+', r['쿼리 조건'], re.I) for r in rows)
+        fragment = prox or len(word.split()) > 6 or bool(re.search(r'\b(?:these|those|this|which|that|of the|in the)\b', word))
+        if fragment:
+            tier='문맥 근거용'; reason='근접검색 구간 또는 문장 조각 — 키워드 복사 제외'
+        elif statuses.get(goal) != '본문 검색조건 충족 후보' or ambiguous:
             tier='검토 필요'
             reason='단일어·일반어·복수 SDG 또는 조건 판정 보류'
         elif core:
             tier='우선 검토 후보'; reason='목적·결과·결론 구역 근거 있음'
         else:
             tier='관련 후보'; reason='배경·방법·고찰 등 근거 중심'
-        output.append({'SDG':goal,'본문 표현':word,'추천 구분':tier,'판단 근거':reason,'핵심 구역 근거':len(core),'근거 건수':len(rows),'쿼리 조건':' | '.join(sorted({q for r in rows for q in r['쿼리 조건'].split(' | ')}))})
-    order={'우선 검토 후보':0,'관련 후보':1,'검토 필요':2}
+        output.append({'SDG':goal,'본문 표현':word,'한글 의미':KOREAN.get(word,'미등록 — 직접 확인'),'추천 구분':tier,'판단 근거':reason,'핵심 구역 근거':len(core),'근거 건수':len(rows),'쿼리 조건':' | '.join(sorted({q for r in rows for q in r['쿼리 조건'].split(' | ')}))})
+    order={'우선 검토 후보':0,'관련 후보':1,'검토 필요':2,'문맥 근거용':3}
     return sorted(output,key=lambda r:(r['SDG'],order[r['추천 구분']],-r['핵심 구역 근거'],-r['근거 건수'],r['본문 표현']))
+
+
+KOREAN = dict(line.split('|',1) for line in """soil fertility|토양 비옥도
+crop yield|작물 수확량
+sustainable agriculture|지속가능한 농업
+food security|식량 안보
+fertilizers|비료
+fertilizer|비료
+organic material|유기물질
+organic matter|유기물
+agriculture|농업
+agricultural intensification|농업 집약화
+biochar|바이오차
+biomass|바이오매스
+energy|에너지
+pyrolysis|열분해
+carbon neutrality|탄소중립
+renewable energy|재생에너지
+hydrogen production|수소 생산
+water splitting|물 분해
+clean energy|청정에너지
+climate change|기후변화
+greenhouse gas emissions|온실가스 배출
+soil health|토양 건강
+microbial communities|미생물 군집
+biodiversity|생물다양성
+water quality|수질
+poverty|빈곤
+gender equality|성평등
+public health|공중보건
+educational infrastructure|교육 인프라
+sustainable development|지속가능발전
+waste management|폐기물 관리
+marine conservation|해양 보전
+forest management|산림 관리
+human rights|인권
+labor law|노동법
+income inequality|소득 불평등
+urban planning|도시 계획
+energy efficiency|에너지 효율
+water pollution|수질오염
+food waste|음식물 쓰레기""".splitlines())
+
+def evidence_order(row):
+    section = row['구역']
+    if section == '서론' and PURPOSE.search(row['원문 근거']): return 0
+    return {'연구 결과':1,'결론':2,'결과 및 고찰':3,'연구 방법':4,'고찰':5,'서론':6}.get(section,7)

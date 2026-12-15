@@ -1,9 +1,10 @@
 import re
 import hashlib
 import base64
+import io
 from html import escape
 from pathlib import Path
-from sdg_body import analyze as analyze_sdgs, NAMES, recommend
+from sdg_body import analyze as analyze_sdgs, NAMES, recommend, evidence_order
 from collections import Counter, defaultdict
 import pandas as pd
 from pypdf import PdfReader
@@ -134,7 +135,7 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.4',page_icon='🔍',layout='wide')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.5',page_icon='🔍',layout='wide')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -211,14 +212,14 @@ def main():
         for i,(title,desc) in enumerate([('논문 입력','본문 붙여넣기 또는 PDF·TXT 업로드'),('자동 분석','핵심 연구용어 및 SDG 1~16 검색조건 분석'),('결과 검토','키워드와 원문 근거 확인 후 초록 작성')],1)
     )+'</div></div>',unsafe_allow_html=True)
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.4</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.5</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
     def scope_panel():
         cards=[]
         for n in range(1,17):
             cards.append('<div class="jb-goal">'+img_tag(root/f'logo-{n}_120x120_png.png',f'SDG {n}')+'<strong>SDG '+str(n)+'</strong><small>'+escape(NAMES[n-1])+'</small></div>')
         st.markdown('<div class="jb-scope"><div class="jb-scope-title">지속가능발전목표 분석 범위</div><div class="jb-scope-desc">SDG 1~16 관련 본문 표현을 탐색합니다. SDG 17은 이번 프로그램의 분석 범위에서 제외됩니다.</div><div class="jb-sdgs">'+''.join(cards)+'</div></div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.4')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.5')
     auto=st.sidebar.radio('키워드 선정 방식',['자동 선별','개수 직접 설정'])=='자동 선별'
     limit=50 if auto else st.sidebar.slider('최대 키워드 개수',5,50,25)
     st.sidebar.caption('자동 선별: 상대점수 기준, 최대 50개 안전 제한. 정확도 보장 아님.')
@@ -236,7 +237,15 @@ def main():
         if f:
             try:
                 if f.name.lower().endswith('.pdf'):
-                    reader=PdfReader(f); pages=[(i+1,p.extract_text() or '') for i,p in enumerate(reader.pages)]
+                    file_bytes=f.getvalue()
+                    file_key=hashlib.sha256(file_bytes).hexdigest()
+                    cached=st.session_state.get('pdf55')
+                    if cached and cached[0]==file_key:
+                        pages=cached[1]
+                    else:
+                        with st.spinner('PDF 본문 읽는 중'):
+                            reader=PdfReader(io.BytesIO(file_bytes)); pages=[(i+1,p.extract_text() or '') for i,p in enumerate(reader.pages)]
+                        st.session_state['pdf55']=(file_key,pages)
                     missing=[str(p) for p,t in pages if not t.strip()]
                     if missing: st.warning('텍스트 미추출 페이지: '+', '.join(missing))
                 else:
@@ -248,9 +257,9 @@ def main():
     st.caption('공개 가능한 자료만 입력하세요. 스캔 PDF, 표·그림, 복잡한 다단 편집은 누락 또는 순서 오류가 발생할 수 있습니다.')
     sig=hashlib.sha256(repr((pages,exclude,limit,auto)).encode()).hexdigest()
     a,b=st.columns(2)
-    if b.button('분석 결과 초기화',use_container_width=True): st.session_state.pop('v54',None)
+    if b.button('분석 결과 초기화',use_container_width=True): st.session_state.pop('v55',None)
     if a.button('핵심 키워드 및 SDGs 분석',type='primary',use_container_width=True):
-        st.session_state.pop('v54',None)
+        st.session_state.pop('v55',None)
         if not any(t.strip() for _,t in pages): st.warning('본문을 입력하세요.')
         else:
             rec,intro=prepare(pages,exclude)
@@ -261,9 +270,9 @@ def main():
                     bar.progress(step/total,text=f'SDG {goal} 분석 완료 ({step}/{total})')
                 with st.spinner('논문 및 SDGs 분석 중'):
                     sdg_result=analyze_sdgs(rec,progress=update)
-                    st.session_state['v54']=(sig,rec,intro,keywords(rec,limit,auto),numbers(rec),sections(rec),sdg_result)
+                    st.session_state['v55']=(sig,rec,intro,keywords(rec,limit,auto),numbers(rec),sections(rec),sdg_result)
                 bar.empty()
-    result=st.session_state.get('v54')
+    result=st.session_state.get('v55')
     if not result:
         scope_panel(); footer(); return
     if result[0]!=sig:
@@ -311,12 +320,15 @@ def main():
             st.dataframe(grouped,hide_index=True,use_container_width=True,column_config={'본문 표현':st.column_config.TextColumn(width='medium'),'추천 구분':st.column_config.TextColumn(width='medium'),'쿼리 조건':st.column_config.TextColumn(width='medium')})
             st.markdown('**초록 작성용 우선 검토 표현**')
             priority=grouped.loc[grouped['추천 구분']=='우선 검토 후보','본문 표현'].tolist()
-            if priority:
-                st.code('; '.join(priority),language=None)
-                st.caption('위 코드 상자의 복사 버튼을 이용하세요. 초록 사용 전 원문 검증 필수.')
-            else: st.caption('우선 검토 후보 없음 — 관련 후보 및 검토 필요 표현을 확인하세요.')
+            eligible=grouped.loc[grouped['추천 구분']!='문맥 근거용','본문 표현'].tolist()
+            chosen=st.multiselect('원문 검증 후 사용할 표현 선택',eligible,default=priority,key=f'pick55_{sig}_{choice}')
+            if chosen:
+                st.code('; '.join(chosen),language=None)
+                st.caption('코드 상자의 복사 버튼을 이용하세요. 선택은 실제 SDG 관련성을 확정하지 않습니다.')
+            else: st.caption('선택된 표현 없음 — 원문 검토 후 직접 선택하세요.')
+            st.caption('한글 의미는 제한된 내장 용어집이며 미등록 표현은 직접 확인해야 합니다.')
             word=st.selectbox('원문 확인할 표현',grouped['본문 표현'].unique())
-            for r in rows:
+            for r in sorted(rows,key=evidence_order):
                 if r['본문 표현']==word:
                     evidence_card(f"{r['구역']} | PDF {r['PDF 페이지']} | 문장 {r['문장 번호']} | {r['쿼리 조건']}",r['원문 근거'])
             st.download_button('선택 SDG 추천 후보 CSV',grouped.to_csv(index=False).encode('utf-8-sig'),f'SDG{choice:02d}_Candidates.csv','text/csv')
@@ -350,7 +362,7 @@ def main():
             st.download_button('전체 수치 CSV 다운로드',numdf.to_csv(index=False).encode('utf-8-sig'),'JBNU_Numbers.csv','text/csv')
         else: st.caption('지원 형식의 수치 미검출')
     with t5:
-        report=['JBNU Research Keyword Explorer 5.4','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
+        report=['JBNU Research Keyword Explorer 5.5','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
         for x in keys:
             report.append(f"{x['키워드']} | {x['분류']}")
             for i in x['ids']:
