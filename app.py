@@ -220,7 +220,7 @@ def clear_research_state(state, *, reset_input=False):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.0',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.0.1',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -292,9 +292,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.0</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.0.1</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.0')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.0.1')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     with st.sidebar.expander('이용 안내', expanded=False):
         st.info('추출된 키워드 중 실제 연구 내용과 일치하는 용어를 활용하여 초록을 작성할 경우, 해당 SDG 관련 논문으로 분류될 가능성이 있습니다.')
@@ -303,10 +303,10 @@ def main():
         st.markdown('**한글 의미 제공:** 자체 구축한 한·영 키워드 용어집을 기반으로 제공하며, 외부 AI 및 번역 서비스를 이용하지 않습니다. 제공되는 한글 의미는 참고용입니다.')
     with st.sidebar.expander('키워드 추천 기준 안내', expanded=False):
         st.markdown("""
-- **우선 검토 후보:** 연구 목적·결과·결론 등 핵심 구역에 근거가 있어 우선 검토할 수 있는 키워드입니다.
-- **관련 후보:** 해당 SDG와 관련될 가능성이 있어 연구 내용에 따라 활용할 수 있는 키워드입니다.
-- **검토 필요:** 실제 연구 내용 및 해당 SDG와의 관련성을 직접 확인해야 하는 키워드입니다.
-- **문맥 근거용:** 원문 문맥을 확인하기 위한 참고자료입니다.
+- **우선 검토:** 연구 목적·결과·결론 등 핵심 구역에 근거가 있어 우선 검토할 수 있는 키워드입니다.
+- **관련 가능:** 해당 SDG와 관련될 가능성이 있어 연구 내용에 따라 활용할 수 있는 키워드입니다.
+- **관련성 확인 필요:** 실제 연구 내용 및 해당 SDG와의 관련성을 직접 확인해야 하는 키워드입니다.
+- **문맥 참고용:** 원문 문맥을 확인하기 위한 참고자료입니다.
 - **추가 관련 키워드 / 관련 문맥 확인:** 자체 한·영 용어집의 확장 검색에서 발견된 표현입니다.
 """)
         st.caption('추천 구분은 규칙 기반 검토 안내이며, 해당 SDG와의 관련성을 확정하는 것은 아닙니다.')
@@ -450,7 +450,11 @@ def main():
     else:
         # Static table avoids the canvas-based grid and shows the candidates immediately.
         columns=['키워드 후보','한글 의미','검색 출처','검토 구분','근거 문장 수']
-        st.table(pd.DataFrame([{k:x[k] for k in columns} for x in groups],columns=columns).set_index('키워드 후보'))
+        display_labels = {'우선 검토 후보': '우선 검토', '관련 후보': '관련 가능', '검토 필요': '관련성 확인 필요', '문맥 근거용': '문맥 참고용'}
+        display_rows = [{k:x[k] for k in columns} for x in groups]
+        for row in display_rows:
+            row['검토 구분'] = ' · '.join(display_labels.get(t, t) for t in row['검토 구분'].split(' · '))
+        st.table(pd.DataFrame(display_rows,columns=columns).set_index('키워드 후보'))
         eligible=[x['키워드 후보'] for x in groups if x['eligible']]
         if eligible:
             chosen=st.multiselect('사용할 키워드 선택',eligible,key=f'pick58_{sig}_{choice}')
