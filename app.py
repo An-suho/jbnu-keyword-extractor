@@ -1,5 +1,7 @@
 import re
 import hashlib
+from pathlib import Path
+from sdg_body import analyze as analyze_sdgs, NAMES
 from collections import Counter, defaultdict
 import pandas as pd
 from pypdf import PdfReader
@@ -130,8 +132,8 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 4.0',page_icon='🔍',layout='wide')
-    st.title('JBNU Research Keyword Explorer 4.0')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.0',page_icon='🔍',layout='wide')
+    st.title('JBNU Research Keyword Explorer 5.0')
     st.subheader('전북대학교 논문 핵심 키워드 자동 추출 시스템')
     st.info('논문 구역별 핵심정보와 원문 근거를 제공하는 규칙 기반 검증용 프로그램입니다.')
     auto=st.sidebar.radio('키워드 선정 방식',['자동 선별','개수 직접 설정'])=='자동 선별'
@@ -159,29 +161,48 @@ def main():
     st.caption('공개 가능한 자료만 입력하세요. 스캔 PDF, 표·그림, 복잡한 다단 편집은 누락 또는 순서 오류가 발생할 수 있습니다.')
     sig=hashlib.sha256(repr((pages,exclude,limit,auto)).encode()).hexdigest()
     a,b=st.columns(2)
-    if b.button('분석 결과 초기화'): st.session_state.pop('v4',None)
+    if b.button('분석 결과 초기화'): st.session_state.pop('v5',None)
     if a.button('핵심 키워드 분석',type='primary'):
-        st.session_state.pop('v4',None)
+        st.session_state.pop('v5',None)
         if not any(t.strip() for _,t in pages): st.warning('본문을 입력하세요.')
         else:
             rec,intro=prepare(pages,exclude)
             if not rec: st.warning('분석 가능한 본문이 없습니다. 구역 및 파일을 확인하세요.')
-            else: st.session_state['v4']=(sig,rec,intro,keywords(rec,limit,auto),numbers(rec),sections(rec))
-    result=st.session_state.get('v4')
+            else: st.session_state['v5']=(sig,rec,intro,keywords(rec,limit,auto),numbers(rec),sections(rec),analyze_sdgs(rec))
+    result=st.session_state.get('v5')
     if not result: return
     if result[0]!=sig: st.info('입력 또는 설정 변경: 다시 분석하세요.'); return
-    _,rec,intro,keys,nums,sects=result
+    _,rec,intro,keys,nums,sects,sdgs=result
+    sdg_summary,sdg_evidence=sdgs
     if exclude and not intro: st.warning('서론 제목 미검출: 기존 초록 및 출판정보가 완전히 제외되었는지 확인하세요.')
     count=Counter(r['section'] for r in rec)
     if '연구 결과' not in count and '결과 및 고찰' not in count: st.warning('결과 구역 미검출: 연구성과 자동 분류에 제한이 있습니다.')
     cols=st.columns(4)
     for col,label,val in zip(cols,['분석 단어 수','핵심 키워드','분석 문장 후보','수치 후보'],[sum(len(TOKEN.findall(r['text'])) for r in rec),len(keys),len(rec),len(nums)]): col.metric(label,val)
     with st.expander('본문 구역 인식 현황'): st.dataframe(pd.DataFrame(list(count.items()),columns=['구역','문장 후보 수']),hide_index=True)
-    t1,t2,t3,t4,t5=st.tabs(['핵심 키워드','원문 추출 근거','초록 작성 지원','정량적 연구정보','통합 보고서'])
+    ts,t1,t2,t3,t4,t5=st.tabs(['SDGs 키워드 분석','핵심 키워드','원문 추출 근거','초록 작성 지원','정량적 연구정보','통합 보고서'])
     lookup={r['id']:r for r in rec}
     def show(r):
         st.caption(f"{r['section']} | PDF {r['page']} | 문장 {r['id']}"); st.text(r['raw'])
     keydf=pd.DataFrame([{k:v for k,v in x.items() if k!='ids'} for x in keys]); numdf=pd.DataFrame(nums)
+    with ts:
+        st.subheader('SDG 1~16 본문 검색조건 분석')
+        st.info('기존 검색식의 제목·초록·저자키워드 검색 범위를 본문으로 바꾼 후보 분석입니다. Scopus 공식 분류가 아니며, 연구분야 조건은 입력되지 않아 판정 보류될 수 있습니다.')
+        st.dataframe(pd.DataFrame(sdg_summary),hide_index=True,use_container_width=True)
+        choice=st.selectbox('상세 확인할 SDG',range(1,17),format_func=lambda i:f'SDG {i}. {NAMES[i-1]}')
+        icon=Path(__file__).resolve().parent/f'logo-{choice}_120x120_png.png'
+        if icon.exists(): st.image(str(icon),width=90)
+        rows=[r for r in sdg_evidence if r['SDG']==choice]
+        if rows:
+            df=pd.DataFrame(rows)
+            grouped=df.groupby(['본문 표현','쿼리 조건'],sort=False).size().reset_index(name='근거 건수').sort_values('근거 건수',ascending=False)
+            st.dataframe(grouped,hide_index=True,use_container_width=True)
+            word=st.selectbox('원문 확인할 표현',grouped['본문 표현'].unique())
+            st.dataframe(df[df['본문 표현']==word],hide_index=True,use_container_width=True)
+        else: st.caption('충족한 검색조건의 근거가 없습니다. 미충족과 오류는 위 상태표에서 구분하세요.')
+        if sdg_evidence:
+            st.download_button('SDGs 전체 근거 CSV 다운로드',pd.DataFrame(sdg_evidence).to_csv(index=False).encode('utf-8-sig'),'JBNU_SDG_Evidence.csv','text/csv')
+        st.warning('본문에 있는 표현만 참고하세요. 서론의 선행연구나 부정적 결과가 포함될 수 있으므로 실제 연구의 기여 여부를 확인해야 합니다.')
     with t1:
         for group in ['연구 핵심용어 후보','방법·분석기법 후보']:
             st.subheader(group)
@@ -208,7 +229,7 @@ def main():
             st.download_button('전체 수치 CSV 다운로드',numdf.to_csv(index=False).encode('utf-8-sig'),'JBNU_Numbers.csv','text/csv')
         else: st.caption('지원 형식의 수치 미검출')
     with t5:
-        report=['JBNU Research Keyword Explorer 4.0','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
+        report=['JBNU Research Keyword Explorer 5.0','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
         for x in keys:
             report.append(f"{x['키워드']} | {x['분류']}")
             for i in x['ids']:
@@ -218,8 +239,10 @@ def main():
             for r in items: report.append(f"PDF {r['page']} / 문장 {r['id']}: {r['raw']}")
         report.append('\n[수치 후보]')
         for n in nums: report.append(' | '.join(f'{k}: {v}' for k,v in n.items()))
+        report.append('\n[SDG 1~16 본문 검색조건 후보 — 공식 분류 아님]')
+        for row in sdg_summary+sdg_evidence: report.append(' | '.join(f'{k}: {v}' for k,v in row.items()))
         out='\n'.join(report); st.text_area('통합 보고서 미리보기',out,height=400,disabled=True)
         st.download_button('통합 보고서 TXT 다운로드',out.encode('utf-8-sig'),'JBNU_Research_Report.txt','text/plain')
-    st.caption('SDGs 매칭은 미연동 상태입니다.')
+    st.caption('SDG 17 제외 | 본문 검색조건 분석은 공식 Scopus 분류와 다릅니다.')
 
 if __name__=='__main__': main()
