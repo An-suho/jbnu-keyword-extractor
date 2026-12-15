@@ -210,7 +210,7 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.9.3',page_icon='🔍',layout='wide')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.9.4',page_icon='🔍',layout='wide')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -282,9 +282,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.9.3</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.9.4</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.9.3')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.9.4')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     st.sidebar.divider()
     with st.expander('AI 학습 및 한글 의미 제공 안내', expanded=True):
@@ -409,6 +409,16 @@ def main():
     if not groups:
         st.info('표현 근거 미검출 — 원문을 확인하세요.')
     else:
+        with st.expander('키워드 추천 기준 안내', expanded=False):
+            st.markdown("""
+- **우선 검토 후보:** 연구 목적·결과·결론 등 핵심 구역에 근거가 있어 우선적으로 검토할 수 있는 키워드입니다.
+- **관련 후보:** 연구 배경·방법·고찰 등에 근거가 있는 키워드로, 실제 연구 내용에 따라 활용할 수 있습니다.
+- **검토 필요:** 일반적인 단어, 여러 SDG에 해당하는 표현 또는 검색조건 판정이 불확실한 경우로, 실제 연구 내용 및 해당 SDG와의 관련성을 확인해야 합니다.
+- **문맥 근거용:** 문장 조각이나 근접검색 구간으로, 원문 문맥을 확인하는 참고자료입니다.
+- **추가 관련 키워드 / 관련 문맥 확인:** 자체 한·영 용어집의 확장 검색에서 발견된 표현으로, 원문과의 관련성을 확인한 후 활용하세요.
+
+추천 구분은 규칙 기반의 검토 안내이며, 연구 관련성이나 SDG 분류를 확정하는 것은 아닙니다.
+""")
         # Static table avoids the canvas-based grid and shows the candidates immediately.
         columns=['키워드 후보','한글 의미','검색 출처','검토 구분','근거 문장 수']
         st.table(pd.DataFrame([{k:x[k] for k in columns} for x in groups],columns=columns).set_index('키워드 후보'))
