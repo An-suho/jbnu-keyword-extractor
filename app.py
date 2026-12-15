@@ -162,7 +162,7 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.8.3',page_icon='🔍',layout='wide')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.8.4',page_icon='🔍',layout='wide')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -234,9 +234,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.8.3</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.8.4</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.8.3')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.8.4')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     st.sidebar.divider()
     st.markdown('**이용 안내**')
@@ -310,17 +310,31 @@ def main():
     if st.session_state.get(selection_key) not in goals:
         st.session_state[selection_key]=goals[0]
     import streamlit.components.v1 as components
-    picker = components.declare_component('jbnu_sdg_picker', path=str(root/'sdg_picker'))
+    component_path = root / 'sdg_picker'
+    picker = None
+    if (component_path / 'index.html').is_file():
+        try:
+            picker = components.declare_component('jbnu_sdg_picker', path=str(component_path))
+        except Exception:
+            st.caption('이미지 선택 기능을 불러오지 못했습니다. 아래 버튼으로 선택하세요.')
+    else:
+        st.caption('이미지 선택 파일이 없습니다. 아래 버튼으로 선택하세요.')
     cards=[]
     for n in goals:
         path=root/f'logo-{n}_120x120_png.png'
         cards.append(dict(n=n,name=NAMES[n-1],image=('data:image/png;base64,'+base64.b64encode(path.read_bytes()).decode('ascii')) if path.is_file() else ''))
-    picked=picker(goals=cards, selected=st.session_state[selection_key], key='sdg_picker582_'+sig, default=None)
+    picked=None
+    if picker is not None:
+        try:
+            picked=picker(goals=cards, selected=st.session_state[selection_key], key='sdg_picker582_'+sig, default=None)
+        except Exception:
+            st.caption('이미지 선택 기능 오류: 아래 버튼을 이용하세요.')
+            picker=None
     last_key='last_picker582_'+sig
     if picked in goals and picked != st.session_state.get(last_key):
         st.session_state[selection_key]=picked
         st.session_state[last_key]=picked
-    with st.expander('이미지 선택이 작동하지 않을 경우'):
+    with st.expander('SDG 직접 선택', expanded=picker is None):
         for n in goals:
             if st.button(f'SDG {n} · {NAMES[n-1]}',key=f'fallback582_{sig}_{n}'):
                 st.session_state[selection_key]=n
