@@ -220,33 +220,12 @@ def clear_research_state(state, *, reset_input=False):
 
 
 # Display-only rules: no new SDG matches, no external services.
-EXPECTATION61 = re.compile(r'기대|기여할|가능성|수\s*있|\b(?:may|might|could|can|potential|expected|would)\b', re.I)
-NEGATIVE61 = re.compile(r'않[았는]|유의하지|\b(?:not|failed to|no significant)\b', re.I)
 GENERIC61 = set('water waters energy research study development system process analysis technology material materials impact effects results performance soil plant supplies management policy'.split())
-
-def context_label61(row):
-    text=str(row.get('원문 근거','')); section=str(row.get('구역',''))
-    if NEGATIVE61.search(text): return '부정 표현 확인'
-    if EXPECTATION61.search(text): return '기대효과·가능성'
-    if CITE.search(text): return '선행연구·인용 확인'
-    if PURPOSE.search(text): return '연구 목적 후보'
-    if section=='연구 방법': return '연구 방법'
-    if section=='연구 결과': return '결과 구역 후보'
-    if section=='결과 및 고찰': return '결과·고찰 후보'
-    if section=='결론': return '결론 구역 후보'
-    if section=='서론': return '연구 배경'
-    return '기타·문맥 확인'
-
-def context_summary61(group):
-    counts=Counter(context_label61(r) for r in group['evidence'])
-    return ' · '.join(f'{k} ({v})' for k,v in counts.most_common()) or '문맥 확인 필요'
 
 def rank61(group):
     word=group['키워드 후보'].casefold().strip()
-    labels={context_label61(r) for r in group['evidence']}
-    core=bool(labels & {'연구 목적 후보','결과 구역 후보','결론 구역 후보','결과·고찰 후보'})
     tier=group['검토 구분']
-    return (not group['eligible'], word in GENERIC61, '우선 검토 후보' not in tier, not core, '검토 필요' in tier, -min(len(word.split()),5), -group['근거 문장 수'], word)
+    return (not group['eligible'], word in GENERIC61, '우선 검토 후보' not in tier, '검토 필요' in tier, -min(len(word.split()),5), -group['근거 문장 수'], word)
 
 def highlight61(raw, expression):
     text=re.sub(r'\s+',' ',str(raw)).strip()
@@ -264,7 +243,7 @@ def highlight61(raw, expression):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.1',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.1.1',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -334,9 +313,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.1</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.1.1</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.1')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.1.1')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     with st.sidebar.expander('이용 안내', expanded=False):
         st.info('추출된 키워드 중 실제 연구 내용과 일치하는 용어를 활용하여 초록을 작성할 경우, 해당 SDG 관련 논문으로 분류될 가능성이 있습니다.')
@@ -491,18 +470,17 @@ def main():
     if not groups:
         st.info('표현 근거 미검출 — 원문을 확인하세요.')
     else:
-        columns=['선택','키워드 후보','한글 의미','검색 출처','검토 구분','연구 문맥 후보','근거 문장 수']
+        columns=['선택','키워드 후보','한글 의미','검색 출처','검토 구분','근거 문장 수']
         display_labels = {'우선 검토 후보': '우선 검토', '관련 후보': '관련 가능', '검토 필요': '관련성 확인 필요', '문맥 근거용': '문맥 참고용'}
         display_rows=[]
         for g in groups:
             row={k:g[k] for k in columns if k in g}
             row['선택']=False
-            row['연구 문맥 후보']=context_summary61(g)
             if isinstance(row['한글 의미'],str) and row['한글 의미'].strip().startswith('미등록'):
                 row['한글 의미']='한글 의미 미등록'
             row['검토 구분']=' · '.join(display_labels.get(t,t) for t in row['검토 구분'].split(' · '))
             display_rows.append(row)
-        st.caption('표의 선택 칸을 눌러 사용할 키워드를 고르세요. 연구 문맥은 구역과 문장 표현을 이용한 참고용 추정이며 실측 성과를 확정하지 않습니다. 괄호 안은 근거 문장 건수입니다.')
+        st.caption('표의 선택 칸을 눌러 사용할 키워드를 고르세요.')
         edited=st.data_editor(pd.DataFrame(display_rows,columns=columns),hide_index=True,num_rows='fixed',disabled=columns[1:],column_config={'선택':st.column_config.CheckboxColumn('선택',default=False,width='small')},use_container_width=True,key=f'pick58_table61_{sig}_{choice}')
         eligible={g['키워드 후보'] for g in groups if g['eligible']}
         chosen=[w for w,checked in zip(edited['키워드 후보'],edited['선택']) if checked and w in eligible]
@@ -512,7 +490,7 @@ def main():
         for i,g in enumerate(groups):
             with st.expander(f"{g['키워드 후보']} · 원문 근거 {len(g['evidence'])}건"):
                 for r in g['evidence']:
-                    evidence_card(f"{r['구역']} | PDF {r['PDF 페이지']} | 문장 {r['문장 번호']} | {context_label61(r)}",r['원문 근거'],r.get('본문 표현',''))
+                    evidence_card(f"{r['구역']} | PDF {r['PDF 페이지']} | 문장 {r['문장 번호']}",r['원문 근거'],r.get('본문 표현',''))
     footer()
 
 if __name__=='__main__': main()
