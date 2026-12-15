@@ -134,10 +134,10 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.3',page_icon='🔍',layout='wide')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.4',page_icon='🔍',layout='wide')
     st.markdown("""
     <style>
-    .block-container {max-width:1320px;padding-top:2.6rem;padding-bottom:3rem;}
+    .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
     .jb-hero {background:linear-gradient(115deg,#004386,#163a68 68%,#742451);color:#fff;border-radius:18px;padding:32px 36px;display:flex;gap:24px;align-items:center;margin-bottom:20px;box-shadow:0 6px 20px #173b6015;}
     .jb-hero img {width:84px;height:84px;object-fit:contain;background:white;border-radius:50%;padding:4px;flex-shrink:0;}
     .jb-kicker {font-size:12px;letter-spacing:.14em;color:#c8dff6;font-weight:700;}
@@ -167,13 +167,32 @@ def main():
     .jb-quote {font-size:15px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;}
     .jb-sdgs {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;margin:14px 0 22px;}
     .jb-goal {border:1px solid #8294aa55;background:var(--background-color,#fff);border-radius:10px;padding:10px;text-align:center;min-width:0;}
-    .jb-goal img {width:66px;max-width:100%;border-radius:6px;}.jb-goal small {display:block;font-size:12px;margin-top:5px;overflow-wrap:anywhere;}.jb-goal strong {display:block;font-size:13px;}
+    .jb-goal img {width:92px;max-width:100%;border-radius:6px;}.jb-goal small {display:block;font-size:12px;margin-top:5px;overflow-wrap:anywhere;}.jb-goal strong {display:block;font-size:13px;}
     .jb-scope {margin-top:28px;padding:22px;border:1px solid #8294aa55;border-radius:14px;background:var(--background-color,#fff);}
     .jb-scope-title {font-size:18px;font-weight:750;margin-bottom:4px;}.jb-scope-desc {font-size:13px;opacity:.84;}
     .jb-scope .jb-sdgs {margin-bottom:0;}
     .jb-footer {border-top:1px solid #8294aa55;margin-top:32px;padding-top:20px;font-size:13px;line-height:1.7;opacity:.85;}
     @media(max-width:800px){.jb-features{grid-template-columns:repeat(2,minmax(0,1fr));}.jb-sdgs{grid-template-columns:repeat(4,minmax(0,1fr));}.jb-hero{padding:20px;gap:12px;}.jb-hero img{width:56px;height:56px;}.jb-steps{grid-template-columns:1fr;}.jb-feature{min-height:0;}}
     @media(max-width:420px){.jb-features{grid-template-columns:1fr;}.jb-scope{padding:14px;}.jb-hero{align-items:flex-start;}.jb-hero img{width:45px;height:45px;}}
+    /* Accessible custom cards independent of the native Streamlit theme. */
+    .jb-feature,.jb-guide,.jb-scope,.jb-goal,.jb-evidence {background:#fff;color:#172b45;}
+    .jb-feature b,.jb-guide-title,.jb-step b,.jb-scope-title,.jb-goal strong,.jb-quote {color:#172b45;}
+    .jb-feature small,.jb-step small,.jb-scope-desc,.jb-goal small,.jb-meta {color:#465a73;opacity:1;}
+    .jb-feature b {font-size:19px;}.jb-feature small {font-size:16px;}
+    .jb-guide-title {font-size:19px;}.jb-step b {font-size:17px;}.jb-step small {font-size:15px;}
+    .jb-scope-title {font-size:21px;}.jb-scope-desc {font-size:15px;}
+    .jb-goal strong {font-size:15px;}.jb-goal small {font-size:14px;}
+    .jb-meta {font-size:15px;}.jb-quote {font-size:17px;}
+    .jb-index {color:#476b98;font-size:13px;}
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+    [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
+    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p,
+    [data-testid="stSidebar"] label p {font-size:1rem;line-height:1.65;}
+    [data-baseweb="tab"] p {font-size:1rem;font-weight:600;}
+    .jb-footer {font-size:14px;}
+    @media(max-width:1100px){.jb-sdgs{grid-template-columns:repeat(4,minmax(0,1fr));}}
+    @media(max-width:800px){.jb-feature b{font-size:17px;}.jb-feature small{font-size:15px;}.jb-quote{font-size:16px;}.jb-goal img{width:76px;}}
+    @media(max-width:420px){.jb-sdgs{grid-template-columns:repeat(2,minmax(0,1fr));}}
     </style>
     """,unsafe_allow_html=True)
     root=Path(__file__).resolve().parent
@@ -184,7 +203,7 @@ def main():
         # Display-only whitespace normalization; the exported source remains unchanged.
         text=re.sub(r'\s+',' ',str(raw)).strip()
         st.markdown('<div class="jb-evidence"><div class="jb-meta">'+escape(str(meta))+'</div><div class="jb-quote">'+escape(text)+'</div></div>',unsafe_allow_html=True)
-    st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">VERSION 5.3 · SDG 01–16</span></div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     features=[('01','SDGs 키워드 탐색','SDG 1~16 검색조건 분석'),('02','핵심 연구용어','논문 본문 기반 키워드 추출'),('03','원문 근거 추적','PDF 페이지 및 문장 확인'),('04','초록 작성 지원','연구 목적·결과·수치 검토')]
     st.markdown('<div class="jb-features">'+''.join('<div class="jb-feature"><span class="jb-index">'+n+'</span><b>'+title+'</b><small>'+desc+'</small></div>' for n,title,desc in features)+'</div>',unsafe_allow_html=True)
     st.markdown('<div class="jb-guide"><div class="jb-guide-title">이용 방법</div><div class="jb-steps">'+''.join(
@@ -192,14 +211,14 @@ def main():
         for i,(title,desc) in enumerate([('논문 입력','본문 붙여넣기 또는 PDF·TXT 업로드'),('자동 분석','핵심 연구용어 및 SDG 1~16 검색조건 분석'),('결과 검토','키워드와 원문 근거 확인 후 초록 작성')],1)
     )+'</div></div>',unsafe_allow_html=True)
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.3</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.4</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
     def scope_panel():
         cards=[]
         for n in range(1,17):
             cards.append('<div class="jb-goal">'+img_tag(root/f'logo-{n}_120x120_png.png',f'SDG {n}')+'<strong>SDG '+str(n)+'</strong><small>'+escape(NAMES[n-1])+'</small></div>')
         st.markdown('<div class="jb-scope"><div class="jb-scope-title">지속가능발전목표 분석 범위</div><div class="jb-scope-desc">SDG 1~16 관련 본문 표현을 탐색합니다. SDG 17은 이번 프로그램의 분석 범위에서 제외됩니다.</div><div class="jb-sdgs">'+''.join(cards)+'</div></div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.3')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.4')
     auto=st.sidebar.radio('키워드 선정 방식',['자동 선별','개수 직접 설정'])=='자동 선별'
     limit=50 if auto else st.sidebar.slider('최대 키워드 개수',5,50,25)
     st.sidebar.caption('자동 선별: 상대점수 기준, 최대 50개 안전 제한. 정확도 보장 아님.')
@@ -229,9 +248,9 @@ def main():
     st.caption('공개 가능한 자료만 입력하세요. 스캔 PDF, 표·그림, 복잡한 다단 편집은 누락 또는 순서 오류가 발생할 수 있습니다.')
     sig=hashlib.sha256(repr((pages,exclude,limit,auto)).encode()).hexdigest()
     a,b=st.columns(2)
-    if b.button('분석 결과 초기화',use_container_width=True): st.session_state.pop('v53',None)
+    if b.button('분석 결과 초기화',use_container_width=True): st.session_state.pop('v54',None)
     if a.button('핵심 키워드 및 SDGs 분석',type='primary',use_container_width=True):
-        st.session_state.pop('v53',None)
+        st.session_state.pop('v54',None)
         if not any(t.strip() for _,t in pages): st.warning('본문을 입력하세요.')
         else:
             rec,intro=prepare(pages,exclude)
@@ -242,9 +261,9 @@ def main():
                     bar.progress(step/total,text=f'SDG {goal} 분석 완료 ({step}/{total})')
                 with st.spinner('논문 및 SDGs 분석 중'):
                     sdg_result=analyze_sdgs(rec,progress=update)
-                    st.session_state['v53']=(sig,rec,intro,keywords(rec,limit,auto),numbers(rec),sections(rec),sdg_result)
+                    st.session_state['v54']=(sig,rec,intro,keywords(rec,limit,auto),numbers(rec),sections(rec),sdg_result)
                 bar.empty()
-    result=st.session_state.get('v53')
+    result=st.session_state.get('v54')
     if not result:
         scope_panel(); footer(); return
     if result[0]!=sig:
@@ -281,7 +300,7 @@ def main():
         choice=st.selectbox('상세 확인할 SDG',range(1,17),format_func=lambda i:f'SDG {i}. {NAMES[i-1]}')
         icon=Path(__file__).resolve().parent/f'logo-{choice}_120x120_png.png'
         cicon,ctitle=st.columns([1,9])
-        if icon.exists(): cicon.image(str(icon),width=85)
+        if icon.exists(): cicon.image(str(icon),width=110)
         ctitle.subheader(f'SDG {choice}. {NAMES[choice-1]}')
         ctitle.caption('본문 표현 · 추천 구분 · 원문 근거')
         rows=[r for r in sdg_evidence if r['SDG']==choice]
@@ -331,7 +350,7 @@ def main():
             st.download_button('전체 수치 CSV 다운로드',numdf.to_csv(index=False).encode('utf-8-sig'),'JBNU_Numbers.csv','text/csv')
         else: st.caption('지원 형식의 수치 미검출')
     with t5:
-        report=['JBNU Research Keyword Explorer 5.3','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
+        report=['JBNU Research Keyword Explorer 5.4','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
         for x in keys:
             report.append(f"{x['키워드']} | {x['분류']}")
             for i in x['ids']:
