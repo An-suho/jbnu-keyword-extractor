@@ -73,13 +73,28 @@ def clean_metadata_lines(lines):
 
 def prepare(pages, exclude=True):
     page_lines = [(p, [x.strip() for x in t.splitlines() if x.strip()]) for p,t in pages]
-    if page_lines:
-        p, ls = page_lines[0]; page_lines[0] = (p, clean_metadata_lines(ls))
+    # For body-only analysis, trim the entire front matter before an explicit introduction.
+    # Preserve original page numbers. Never use a generic numbered heading as this boundary.
+    intro_at = next(((pi, li) for pi, (_, ls) in enumerate(page_lines[:3])
+                     for li, line in enumerate(ls) if heading(line) == '서론'), None)
+    if exclude and intro_at is not None:
+        pi, li = intro_at
+        page_lines = [(p, ls[li:] if j == pi else ls) for j, (p, ls) in enumerate(page_lines) if j >= pi]
+    elif page_lines:
+        p, ls = page_lines[0]
+        # If there is no introduction, use an explicit abstract boundary to remove title/author metadata.
+        abstract_at = next((j for j, line in enumerate(ls) if heading(line) == '초록' or re.match(r'^(?:abstract|summary|초\s*록|요\s*약)\s*[:：.]', line, re.I)), None)
+        if abstract_at is not None:
+            ls = ls[abstract_at:]
+        page_lines[0] = (p, clean_metadata_lines(ls))
+    # Remove identifiable publishing lines without deleting scientific prose merely mentioning a university.
+    publication = re.compile(r'^\s*(?:ISSN\b|(?:p|e)[- ]ISSN\b|(?:received|revised|accepted|published online)\s*[:：]|(?:vol\.\s*\d+)|.*\bISSN\s*\d{4}[-–]\d{3}[\dX]\b|.*\(Received\s+[^)]*\bAccepted\b[^)]*\))', re.I)
+    page_lines = [(p, [line for line in ls if not publication.search(line) and not re.fullmatch(r'[.·…_\-\s]{8,}', line)]) for p, ls in page_lines]
     edges = Counter(x for _, ls in page_lines for x in set(ls[:2]+ls[-2:]))
     has_intro = any(heading(l)=='서론' for _,ls in page_lines for l in ls)
     active = True
     section = '구역 미확인'; records=[]; buf=[]; start=None; end=None
-    first_page = pages[0][0] if pages else None
+    first_page = page_lines[0][0] if page_lines else None
     body_started=False
     def flush():
         nonlocal buf,start,end
@@ -128,12 +143,13 @@ def prepare(pages, exclude=True):
 def safe_prepare(pages, exclude):
     records,intro=prepare(pages,exclude)
     fallback=False
-    if exclude:
+    if exclude and not intro:
         full,_=prepare(pages,False)
         total=sum(len(r["text"]) for r in full)
         kept=sum(len(r["text"]) for r in records)
         if total and kept < total*0.55:
-            records=full; fallback=True
+            # Never restore an identified abstract or front matter silently.
+            fallback=True
     return records,intro,fallback
 
 def keywords(records, limit, auto):
@@ -194,7 +210,7 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.9',page_icon='🔍',layout='wide')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.9.1',page_icon='🔍',layout='wide')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -266,9 +282,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.9</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v5.9.1</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석<br>공식 Scopus 분류 결과가 아니며, 추출된 내용은 원문 검증이 필요합니다.</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.9')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 5.9.1')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     st.sidebar.divider()
     st.markdown('**이용 안내**')
@@ -303,9 +319,9 @@ def main():
     st.caption('공개 가능한 자료만 입력하세요. 스캔 PDF나 복잡한 편집은 텍스트 추출 오류가 발생할 수 있습니다.')
     sig=hashlib.sha256(repr((pages,exclude)).encode()).hexdigest()
     a,b=st.columns(2)
-    if b.button('분석 결과 초기화',use_container_width=True): st.session_state.pop('v59',None)
+    if b.button('분석 결과 초기화',use_container_width=True): st.session_state.pop('v591',None)
     if a.button('핵심 키워드 및 SDGs 분석',type='primary',use_container_width=True):
-        st.session_state.pop('v59',None)
+        st.session_state.pop('v591',None)
         if not any(t.strip() for _,t in pages): st.warning('본문을 입력하세요.')
         else:
             rec,intro,fallback=safe_prepare(pages,exclude)
@@ -316,9 +332,9 @@ def main():
                     bar.progress(step/total,text=f'SDG {goal} 분석 완료 ({step}/{total})')
                 with st.spinner('논문 및 SDGs 분석 중'):
                     sdg_result=analyze_sdgs(rec,progress=update)
-                    st.session_state['v59']=(sig,rec,intro,fallback,sdg_result,context_candidates(rec))
+                    st.session_state['v591']=(sig,rec,intro,fallback,sdg_result,context_candidates(rec))
                 bar.empty()
-    result=st.session_state.get('v59')
+    result=st.session_state.get('v591')
     if not result:
         footer(); return
     if result[0]!=sig:
@@ -327,7 +343,7 @@ def main():
     _,rec,intro,fallback,sdgs,context_rows=result
     sdg_summary,sdg_evidence=sdgs
     suggestions=recommend(sdg_evidence,sdg_summary)
-    if fallback: st.warning('초록 제외 시 본문 손실 가능성이 높아 원문 후보를 복원했습니다. 기존 초록이 포함될 수 있으니 확인하세요.')
+    if fallback: st.warning('본문 경계가 불명확하여 분석 범위가 좁을 수 있습니다. 서론부터 결론까지 직접 입력하여 다시 분석하세요.')
     elif exclude and not intro: st.caption('서론 경계 미확인: 초록 제외 여부를 원문에서 확인하세요.')
     count=Counter(r['section'] for r in rec)
     hits={r['SDG'] for r in sdg_summary if r['상태']=='본문 검색조건 충족 후보'}
