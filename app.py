@@ -1,7 +1,7 @@
 import re
 import hashlib
 from pathlib import Path
-from sdg_body import analyze as analyze_sdgs, NAMES
+from sdg_body import analyze as analyze_sdgs, NAMES, recommend
 from collections import Counter, defaultdict
 import pandas as pd
 from pypdf import PdfReader
@@ -132,8 +132,8 @@ def sections(records):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.0',page_icon='🔍',layout='wide')
-    st.title('JBNU Research Keyword Explorer 5.0')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 5.1',page_icon='🔍',layout='wide')
+    st.title('JBNU Research Keyword Explorer 5.1')
     st.subheader('전북대학교 논문 핵심 키워드 자동 추출 시스템')
     st.info('논문 구역별 핵심정보와 원문 근거를 제공하는 규칙 기반 검증용 프로그램입니다.')
     auto=st.sidebar.radio('키워드 선정 방식',['자동 선별','개수 직접 설정'])=='자동 선별'
@@ -161,19 +161,27 @@ def main():
     st.caption('공개 가능한 자료만 입력하세요. 스캔 PDF, 표·그림, 복잡한 다단 편집은 누락 또는 순서 오류가 발생할 수 있습니다.')
     sig=hashlib.sha256(repr((pages,exclude,limit,auto)).encode()).hexdigest()
     a,b=st.columns(2)
-    if b.button('분석 결과 초기화'): st.session_state.pop('v5',None)
+    if b.button('분석 결과 초기화'): st.session_state.pop('v51',None)
     if a.button('핵심 키워드 분석',type='primary'):
-        st.session_state.pop('v5',None)
+        st.session_state.pop('v51',None)
         if not any(t.strip() for _,t in pages): st.warning('본문을 입력하세요.')
         else:
             rec,intro=prepare(pages,exclude)
             if not rec: st.warning('분석 가능한 본문이 없습니다. 구역 및 파일을 확인하세요.')
-            else: st.session_state['v5']=(sig,rec,intro,keywords(rec,limit,auto),numbers(rec),sections(rec),analyze_sdgs(rec))
-    result=st.session_state.get('v5')
+            else:
+                bar=st.progress(0,text='SDG 검색식 준비 중')
+                def update(step,total,goal):
+                    bar.progress(step/total,text=f'SDG {goal} 분석 완료 ({step}/{total})')
+                with st.spinner('논문 및 SDGs 분석 중'):
+                    sdg_result=analyze_sdgs(rec,progress=update)
+                    st.session_state['v51']=(sig,rec,intro,keywords(rec,limit,auto),numbers(rec),sections(rec),sdg_result)
+                bar.empty()
+    result=st.session_state.get('v51')
     if not result: return
     if result[0]!=sig: st.info('입력 또는 설정 변경: 다시 분석하세요.'); return
     _,rec,intro,keys,nums,sects,sdgs=result
     sdg_summary,sdg_evidence=sdgs
+    suggestions=recommend(sdg_evidence,sdg_summary)
     if exclude and not intro: st.warning('서론 제목 미검출: 기존 초록 및 출판정보가 완전히 제외되었는지 확인하세요.')
     count=Counter(r['section'] for r in rec)
     if '연구 결과' not in count and '결과 및 고찰' not in count: st.warning('결과 구역 미검출: 연구성과 자동 분류에 제한이 있습니다.')
@@ -195,10 +203,20 @@ def main():
         rows=[r for r in sdg_evidence if r['SDG']==choice]
         if rows:
             df=pd.DataFrame(rows)
-            grouped=df.groupby(['본문 표현','쿼리 조건'],sort=False).size().reset_index(name='근거 건수').sort_values('근거 건수',ascending=False)
+            grouped=pd.DataFrame([r for r in suggestions if r['SDG']==choice]).drop(columns='SDG')
+            st.caption('추천 구분은 구역·표현의 구체성에 따른 검토 순서이며 실제 SDG 관련성을 확정하지 않습니다.')
             st.dataframe(grouped,hide_index=True,use_container_width=True)
+            priority=grouped.loc[grouped['추천 구분']=='우선 검토 후보','본문 표현'].tolist()
+            if priority:
+                st.code('; '.join(priority),language=None)
+                st.caption('위 코드 상자의 복사 버튼을 이용하세요. 초록 사용 전 원문 검증 필수.')
+            else: st.caption('우선 검토 후보 없음 — 관련 후보 및 검토 필요 표현을 확인하세요.')
             word=st.selectbox('원문 확인할 표현',grouped['본문 표현'].unique())
-            st.dataframe(df[df['본문 표현']==word],hide_index=True,use_container_width=True)
+            for r in rows:
+                if r['본문 표현']==word:
+                    st.caption(f"{r['구역']} | PDF {r['PDF 페이지']} | 문장 {r['문장 번호']} | {r['쿼리 조건']}")
+                    st.text(r['원문 근거'])
+            st.download_button('선택 SDG 추천 후보 CSV',grouped.to_csv(index=False).encode('utf-8-sig'),f'SDG{choice:02d}_Candidates.csv','text/csv')
         else: st.caption('충족한 검색조건의 근거가 없습니다. 미충족과 오류는 위 상태표에서 구분하세요.')
         if sdg_evidence:
             st.download_button('SDGs 전체 근거 CSV 다운로드',pd.DataFrame(sdg_evidence).to_csv(index=False).encode('utf-8-sig'),'JBNU_SDG_Evidence.csv','text/csv')
@@ -229,7 +247,7 @@ def main():
             st.download_button('전체 수치 CSV 다운로드',numdf.to_csv(index=False).encode('utf-8-sig'),'JBNU_Numbers.csv','text/csv')
         else: st.caption('지원 형식의 수치 미검출')
     with t5:
-        report=['JBNU Research Keyword Explorer 5.0','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
+        report=['JBNU Research Keyword Explorer 5.1','자동 추출 후보 — 원문 검증 필수','[구역 인식]',str(dict(count)),'[키워드]']
         for x in keys:
             report.append(f"{x['키워드']} | {x['분류']}")
             for i in x['ids']:
@@ -240,7 +258,7 @@ def main():
         report.append('\n[수치 후보]')
         for n in nums: report.append(' | '.join(f'{k}: {v}' for k,v in n.items()))
         report.append('\n[SDG 1~16 본문 검색조건 후보 — 공식 분류 아님]')
-        for row in sdg_summary+sdg_evidence: report.append(' | '.join(f'{k}: {v}' for k,v in row.items()))
+        for row in sdg_summary+suggestions+sdg_evidence: report.append(' | '.join(f'{k}: {v}' for k,v in row.items()))
         out='\n'.join(report); st.text_area('통합 보고서 미리보기',out,height=400,disabled=True)
         st.download_button('통합 보고서 TXT 다운로드',out.encode('utf-8-sig'),'JBNU_Research_Report.txt','text/plain')
     st.caption('SDG 17 제외 | 본문 검색조건 분석은 공식 Scopus 분류와 다릅니다.')
