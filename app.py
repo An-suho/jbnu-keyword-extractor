@@ -253,7 +253,7 @@ def highlight61(raw, expression):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.2.0',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.2.4',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -323,7 +323,7 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.3</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.4</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
     st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.2.0')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
@@ -437,9 +437,17 @@ def main():
         # Native Streamlit widgets: images are always rendered, without an iframe or expander.
         for start in range(0, len(goals), 8):
             batch=goals[start:start+8]
-            for col,n in zip(st.columns(8),batch):
+            # Keep the icon row centered even when fewer than eight goals match.
+            side=(8-len(batch))/2
+            cols=st.columns([side]+[1]*len(batch)+[side])[1:-1] if side else st.columns(8)
+            for col,n in zip(cols,batch):
                 with col:
-                    st.image(base64.b64decode(SDG_ICON_DATA[n]), width=94)
+                    st.markdown(
+                        f'<div style="display:flex;justify-content:center;width:100%;">'
+                        f'<img src="data:image/png;base64,{SDG_ICON_DATA[n]}" '
+                        f'alt="SDG {n}" style="display:block;width:94px;max-width:100%;height:auto;"></div>',
+                        unsafe_allow_html=True,
+                    )
                     if st.button(f'SDG {n}', key=f'fallback586_{sig}_{n}',
                                  type='primary' if st.session_state[selection_key]==n else 'secondary',
                                  use_container_width=True, help=NAMES[n-1]):
