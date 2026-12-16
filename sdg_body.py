@@ -3,11 +3,34 @@ from collections import defaultdict
 from bisect import bisect_right
 from functools import lru_cache
 import re
+import json
 import boolean_engine as be
 
 NAMES = ['빈곤퇴치','기아종식','건강과 웰빙','양질의 교육','성평등','깨끗한 물과 위생','깨끗한 에너지','양질의 일자리와 경제성장','산업·혁신·인프라','불평등 감소','지속가능한 도시와 공동체','책임 있는 소비와 생산','기후행동','해양생태계 보전','육상생태계 보전','평화·정의·제도']
 ROOT = Path(__file__).resolve().parent
+@lru_cache(maxsize=1)
+def load_english_dictionary():
+    try:
+        with (ROOT / "words.json").open(encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+def get_korean_meaning(word):
+    word = word.strip().casefold()
 
+    if word in KOREAN:
+        return KOREAN[word]
+
+    dictionary = load_english_dictionary()
+    if isinstance(dictionary, dict):
+        entry = dictionary.get(word, {})
+        if isinstance(entry, dict):
+            meaning = entry.get("meaning_ko")
+            if isinstance(meaning, str) and meaning.strip():
+                return meaning
+
+    return "한글 의미 미등록"
+    
 class BodyEvaluator(be.Evaluator):
     def __init__(self, text):
         super().__init__(be.Paper(abstract=text))
@@ -120,7 +143,7 @@ def recommend(evidence, summary):
             tier='우선 검토 후보'; reason='목적·방법·결과·결론 구역 근거 있음'
         else:
             tier='관련 후보'; reason='배경·방법·고찰 등 근거 중심'
-        output.append({'SDG':goal,'본문 표현':word,'한글 의미':KOREAN.get(word,'미등록 — 직접 확인'),'추천 구분':tier,'판단 근거':reason,'핵심 구역 근거':len(core),'근거 건수':len(rows),'쿼리 조건':' | '.join(sorted({q for r in rows for q in r['쿼리 조건'].split(' | ')}))})
+        output.append({'SDG':goal,'본문 표현':word,'한글 의미':get_korean_meaning(word),'추천 구분':tier,'판단 근거':reason,'핵심 구역 근거':len(core),'근거 건수':len(rows),'쿼리 조건':' | '.join(sorted({q for r in rows for q in r['쿼리 조건'].split(' | ')}))})
     order={'우선 검토 후보':0,'관련 후보':1,'검토 필요':2,'문맥 근거용':3}
     return sorted(output,key=lambda r:(r['SDG'],order[r['추천 구분']],-r['핵심 구역 근거'],-r['근거 건수'],r['본문 표현']))
 
