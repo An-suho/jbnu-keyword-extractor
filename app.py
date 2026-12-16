@@ -253,7 +253,7 @@ def highlight61(raw, expression):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.2.4',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.2.5',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -323,7 +323,7 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.4</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.5</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
     st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.2.0')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
@@ -430,30 +430,28 @@ def main():
     if not goals:
         st.info('관련 후보 미검출 — SDG 관련성 부재를 의미하지 않습니다.')
     else:
-        st.caption('SDG 이미지 아래의 선택 버튼을 누르면 해당 키워드 후보가 표시됩니다.')
+        st.caption('아래 SDG 선택 목록에서 목표를 선택하면 해당 키워드 후보가 표시됩니다.')
         selection_key='goal58_'+sig
         if st.session_state.get(selection_key) not in goals:
             st.session_state[selection_key]=goals[0]
-        # Native Streamlit widgets: images are always rendered, without an iframe or expander.
-        for start in range(0, len(goals), 8):
-            batch=goals[start:start+8]
-            # Keep the icon row centered even when fewer than eight goals match.
-            side=(8-len(batch))/2
-            cols=st.columns([side]+[1]*len(batch)+[side])[1:-1] if side else st.columns(8)
-            for col,n in zip(cols,batch):
-                with col:
-                    st.markdown(
-                        f'<div style="display:flex;justify-content:center;width:100%;">'
-                        f'<img src="data:image/png;base64,{SDG_ICON_DATA[n]}" '
-                        f'alt="SDG {n}" style="display:block;width:94px;max-width:100%;height:auto;"></div>',
-                        unsafe_allow_html=True,
-                    )
-                    if st.button(f'SDG {n}', key=f'fallback586_{sig}_{n}',
-                                 type='primary' if st.session_state[selection_key]==n else 'secondary',
-                                 use_container_width=True, help=NAMES[n-1]):
-                        st.session_state[selection_key]=n
-                        st.rerun()
-        choice=st.session_state[selection_key]
+        # Images and interactive widgets occupy separate layout blocks.
+        icons = ''.join(
+            f'<img src="data:image/png;base64,{SDG_ICON_DATA[n]}" '
+            f'alt="SDG {n} {escape(NAMES[n-1], quote=True)}" '
+            f'style="display:block;position:static;width:94px;height:94px;'
+            f'object-fit:contain;flex:0 0 94px;border:3px solid '
+            f'{"#004386" if st.session_state[selection_key]==n else "transparent"};'
+            f'box-sizing:content-box;border-radius:6px;">'
+            for n in goals
+        )
+        st.markdown(
+            '<div style="display:flex;flex-wrap:wrap;justify-content:center;'
+            'align-items:center;gap:12px;width:100%;max-width:860px;'
+            'margin:12px auto 20px;padding:4px;box-sizing:border-box;">'
+            + icons + '</div>', unsafe_allow_html=True,
+        )
+        choice=st.radio('SDG 선택', goals, horizontal=True,
+                        format_func=lambda n: f'SDG {n}', key=selection_key)
         st.subheader(f'SDG {choice}. {NAMES[choice-1]} — 키워드 후보')
         st.caption('검색식 충족 후보' if choice in hits else '추가 관련 키워드')
         groups=sorted(group_candidates(choice,suggestions,sdg_evidence,context_rows),key=rank61)
