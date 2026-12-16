@@ -415,7 +415,16 @@ def main():
     hits={r['SDG'] for r in sdg_summary if r['상태']=='본문 검색조건 충족 후보'}
     primary={r['SDG'] for r in suggestions if r['추천 구분']=='우선 검토 후보'} & hits
     goals=sorted(primary)+sorted((hits | {r['SDG'] for r in context_rows})-primary)
-    st.subheader('02  분석 결과')
+    st.subheader('02 분석 결과')
+    st.markdown('### 핵심 연구 키워드')
+    st.caption('SDG 검색식과 별개로 논문 본문에서 추출한 연구 키워드 후보입니다.')
+    research_kw = keywords(rec, 20, False)
+    if research_kw:
+        research_df = pd.DataFrame(research_kw)
+        st.dataframe(research_df.drop(columns=['ids'], errors='ignore'), use_container_width=True, hide_index=True)
+    else:
+        st.info('핵심 연구 키워드 후보가 없습니다.')
+    st.markdown('### SDG 관련 키워드')
     st.caption(f'우선 검토 SDG {len(primary)}개 · 추가 검토 SDG {len(goals)-len(primary)}개 · 검색식 충족 {len(hits)}개 · 공식 분류 아님')
     if not goals:
         st.info('관련 후보 미검출 — SDG 관련성 부재를 의미하지 않습니다.')
