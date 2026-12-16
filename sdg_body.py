@@ -126,6 +126,23 @@ def recommend(evidence, summary):
 
 
 KOREAN = dict(line.split('|',1) for line in """soil fertility|토양 비옥도
+industrial wastewater|산업폐수
+industrial effluents|산업방류수
+lead contamination|납 오염
+lead removal|납 제거
+safe drinking water|안전한 식수
+ground water|지하수
+groundwater contamination|지하수 오염
+polluted water|오염된 물
+contamination of water|수질 오염
+heavy metal removal|중금속 제거
+adsorption|흡착
+adsorbent|흡착제
+nanocomposite|나노복합소재
+air quality|대기질
+cardiovascular diseases|심혈관 질환
+particulate matter|입자상 물질
+health and the environment|건강과 환경
 crop yield|작물 수확량
 sustainable agriculture|지속가능한 농업
 food security|식량 안보
