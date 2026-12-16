@@ -323,7 +323,7 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.2</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.3</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
     st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.2.0')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
@@ -430,52 +430,21 @@ def main():
     if not goals:
         st.info('관련 후보 미검출 — SDG 관련성 부재를 의미하지 않습니다.')
     else:
-        st.caption('아래 SDG 이미지를 클릭하면 해당 키워드 후보가 바로 표시됩니다.')
+        st.caption('SDG 이미지 아래의 선택 버튼을 누르면 해당 키워드 후보가 표시됩니다.')
         selection_key='goal58_'+sig
         if st.session_state.get(selection_key) not in goals:
             st.session_state[selection_key]=goals[0]
-        import streamlit.components.v1 as components
-        picker = None
-        try:
-            component_path = Path(tempfile.gettempdir()) / ('jbnu_sdg_picker_' + hashlib.sha256(PICKER_HTML.encode()).hexdigest()[:16])
-            component_path.mkdir(parents=True, exist_ok=True)
-            index = component_path / 'index.html'
-            if not index.is_file() or index.read_text(encoding='utf-8') != PICKER_HTML:
-                index.write_text(PICKER_HTML, encoding='utf-8')
-            picker = components.declare_component('jbnu_sdg_picker586', path=str(component_path))
-        except Exception:
-            st.caption('이미지 선택 기능을 불러오지 못했습니다. 아래 이미지와 버튼을 이용하세요.')
-        cards=[dict(n=n,name=NAMES[n-1],image='data:image/png;base64,'+SDG_ICON_DATA[n]) for n in goals]
-        picker_key='sdg_picker586_'+sig
-        last_key='last_picker586_'+sig
-        # The widget value is available before rendering on a Streamlit rerun.
-        # Consume new clicks before passing the selected argument to the iframe.
-        def accept_pick(value):
-            if value in goals and value != st.session_state.get(last_key):
-                st.session_state[last_key]=value
-                changed=st.session_state[selection_key]!=value
-                st.session_state[selection_key]=value
-                return changed
-            return False
-        accept_pick(st.session_state.get(picker_key))
-        picked=None
-        if picker is not None:
-            try:
-                picked=picker(goals=cards, selected=st.session_state[selection_key], key=picker_key, default=None)
-            except Exception:
-                st.caption('이미지 선택 기능 오류: 아래 버튼을 이용하세요.')
-                picker=None
-        if accept_pick(picked):
-            st.rerun()
-        if picker is None:
-            for start in range(0,len(goals),8):
-                batch=goals[start:start+8]
-                for col,n in zip(st.columns(len(batch)),batch):
-                    with col:
-                        st.image(base64.b64decode(SDG_ICON_DATA[n]),width=94)
-                        if st.button(f'SDG {n}',key=f'fallback586_{sig}_{n}',use_container_width=True):
-                            st.session_state[selection_key]=n
-                            st.rerun()
+        # Native Streamlit widgets: images are always rendered, without an iframe or expander.
+        for start in range(0, len(goals), 8):
+            batch=goals[start:start+8]
+            for col,n in zip(st.columns(8),batch):
+                with col:
+                    st.image(base64.b64decode(SDG_ICON_DATA[n]), width=94)
+                    if st.button(f'SDG {n}', key=f'fallback586_{sig}_{n}',
+                                 type='primary' if st.session_state[selection_key]==n else 'secondary',
+                                 use_container_width=True, help=NAMES[n-1]):
+                        st.session_state[selection_key]=n
+                        st.rerun()
         choice=st.session_state[selection_key]
         st.subheader(f'SDG {choice}. {NAMES[choice-1]} — 키워드 후보')
         st.caption('검색식 충족 후보' if choice in hits else '추가 관련 키워드')
