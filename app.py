@@ -323,7 +323,7 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.1</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.2</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
     st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.2.0')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
@@ -467,7 +467,7 @@ def main():
                 picker=None
         if accept_pick(picked):
             st.rerun()
-        with st.expander('SDG 직접 선택', expanded=picker is None):
+        if picker is None:
             for start in range(0,len(goals),8):
                 batch=goals[start:start+8]
                 for col,n in zip(st.columns(len(batch)),batch):
