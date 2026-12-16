@@ -27,6 +27,7 @@ HEADINGS = {
     'references': '제외', 'bibliography': '제외', '참고문헌': '제외', 'acknowledgements': '제외', 'acknowledgments': '제외', 'author contributions': '제외', 'funding': '제외', 'declarations': '제외', 'supplementary information': '제외'
 }
 STOP = set(ENGLISH_STOP_WORDS) | set('study studies research paper article figure figures fig table tables et al result results findings shown using used investigated investigate hypothesized observed demonstrated revealed significantly significant respectively compared treatment treatments showed found increased decreased improved enhanced effect effects level levels different individual current previous present also analysis data values copyright author authors page pages open access 연구 논문 결과 분석 사용 이용 대한 위한 통해 따른 또한 경우 있다 있으며 하였다 한다 이러한 것으로 것이다 나타났다 관련 수행 확인 각각 그리고'.split())
+LOW_PRIORITY = set('group groups baseline participant participants subject subjects sample samples hour hours day days week weeks month months year years mmhg'.split())
 TOKEN = re.compile(r'[A-Za-z][A-Za-z0-9]*(?:[-–][A-Za-z0-9]+)*|[가-힣]{2,}')
 PURPOSE = re.compile(r'\b(?:aim(?:s|ed)?|objective|purpose|hypothesiz\w*|hypothesis|we expected|we sought|this study (?:investigat\w*|examin\w*|evaluat\w*)|to evaluate|to investigate)\b|연구\s*(?:목적|목표|가설)|알아보고자|규명하고자', re.I)
 METHOD = re.compile(r'\b(?:method|microscopy|diffraction|chromatography|spectroscopy|sequencing|regression|survey|questionnaire|interview|ANOVA|PERMANOVA|assay|simulation|t-test|photometry|randomized complete block)\b|분석법|측정법|합성법|현미경|설문|회절', re.I)
@@ -177,6 +178,7 @@ def keywords(records, limit, auto):
         if c<2 and not (method and n>1): continue
         score=(weight[k]**0.75)*(1+0.50*(n-1))
         if n==1: score*=0.75
+        if k in LOW_PRIORITY: score *= 0.25
         scored.append((score,k,method))
     scored.sort(reverse=True); selected=[]
     for score,k,method in scored:
