@@ -5,6 +5,7 @@ from functools import lru_cache
 import re
 import json
 import boolean_engine as be
+from research_support import canonical, contextual_meaning, norm
 
 NAMES = ['빈곤퇴치','기아종식','건강과 웰빙','양질의 교육','성평등','깨끗한 물과 위생','깨끗한 에너지','양질의 일자리와 경제성장','산업·혁신·인프라','불평등 감소','지속가능한 도시와 공동체','책임 있는 소비와 생산','기후행동','해양생태계 보전','육상생태계 보전','평화·정의·제도']
 ROOT = Path(__file__).resolve().parent
@@ -15,22 +16,35 @@ def load_english_dictionary():
             return json.load(f)
     except (OSError, ValueError):
         return {}
-def get_korean_meaning(word):
-    word = word.strip().casefold()
-
-    if word in KOREAN:
-        return KOREAN[word]
-
+def get_korean_meaning(word, contexts=()):
+    word = norm(word)
+    special = contextual_meaning(word, contexts)
+    if special: return special
+    base = canonical(word)
+    for term in (word, base):
+        if term in KOREAN: return KOREAN[term]
     dictionary = load_english_dictionary()
-    if isinstance(dictionary, dict):
-        entry = dictionary.get(word, {})
-        if isinstance(entry, dict):
-            meaning = entry.get("meaning_ko")
-            if isinstance(meaning, str) and meaning.strip():
-                return meaning
+    for term in (word, base):
+        entry = dictionary.get(term, {}) if isinstance(dictionary, dict) else {}
+        meaning = entry.get('meaning_ko') if isinstance(entry, dict) else None
+        if isinstance(meaning, str) and meaning.strip():
+            return meaning + ' (사전 참고)'
+    if re.fullmatch(r'[가-힣\s]+',word): return word
+    # Offer component glosses only as references, never as a verified phrase translation.
+    parts=word.split()
+    if 1 < len(parts) <= 6:
+        glosses=[]
+        for part in parts:
+            if part in {'of','the','and','in','to','for','with'}: continue
+            sense=contextual_meaning(part,contexts)
+            entry=dictionary.get(part,{}) if isinstance(dictionary,dict) else {}
+            meaning=sense or KOREAN.get(part) or (entry.get('meaning_ko') if isinstance(entry,dict) else None)
+            if not isinstance(meaning,str) or not meaning.strip(): break
+            glosses.append(f'{part}: {meaning}')
+        else:
+            if glosses: return '단어별 참고(구문 확인): ' + ' / '.join(glosses)
+    return '한글 의미 미등록 — 원문 확인'
 
-    return "한글 의미 미등록"
-    
 class BodyEvaluator(be.Evaluator):
     def __init__(self, text):
         super().__init__(be.Paper(abstract=text))
@@ -131,7 +145,7 @@ def recommend(evidence, summary):
     output=[]
     for (goal,word),rows in groups.items():
         core=[r for r in rows if (r['구역'] in ('연구 방법','연구 결과','결론','결과 및 고찰') or (r['구역']=='서론' and PURPOSE.search(r['원문 근거']))) and not CITED.search(r['원문 근거'])]
-        ambiguous = word in GENERIC or len(word.split()) == 1 or (len(goalsets[word]) > 1 and len(core) < 2)
+        ambiguous = word in GENERIC or (len(word.split()) == 1 and len(core) < 2) or (len(goalsets[word]) > 1 and len(core) < 2)
         prox = any(re.search(r'\b(?:W|PRE)/\d+', r['쿼리 조건'], re.I) for r in rows)
         fragment = prox or len(word.split()) > 6 or bool(re.search(r'\b(?:these|those|this|which|that|of the|in the)\b', word))
         if fragment:
@@ -143,7 +157,7 @@ def recommend(evidence, summary):
             tier='우선 검토 후보'; reason='목적·방법·결과·결론 구역 근거 있음'
         else:
             tier='관련 후보'; reason='배경·방법·고찰 등 근거 중심'
-        output.append({'SDG':goal,'본문 표현':word,'한글 의미':get_korean_meaning(word),'추천 구분':tier,'판단 근거':reason,'핵심 구역 근거':len(core),'근거 건수':len(rows),'쿼리 조건':' | '.join(sorted({q for r in rows for q in r['쿼리 조건'].split(' | ')}))})
+        output.append({'SDG':goal,'본문 표현':word,'한글 의미':get_korean_meaning(word, [r['원문 근거'] for r in rows]),'추천 구분':tier,'판단 근거':reason,'핵심 구역 근거':len(core),'근거 건수':len(rows),'쿼리 조건':' | '.join(sorted({q for r in rows for q in r['쿼리 조건'].split(' | ')}))})
     order={'우선 검토 후보':0,'관련 후보':1,'검토 필요':2,'문맥 근거용':3}
     return sorted(output,key=lambda r:(r['SDG'],order[r['추천 구분']],-r['핵심 구역 근거'],-r['근거 건수'],r['본문 표현']))
 
@@ -265,6 +279,60 @@ recycling|재활용
 renewable resources|재생가능 자원
 sustainable agriculture|지속가능한 농업
 sustainable manufacturing|지속가능한 제조""".splitlines()))
+
+KOREAN.update(dict(line.split('|',1) for line in """obesity|비만
+hypertension|고혈압
+blood pressure|혈압
+systolic blood pressure|수축기 혈압
+diastolic blood pressure|이완기 혈압
+ambulatory blood pressure|활동혈압
+inflammatory marker|염증 지표
+exercise|운동
+aerobic exercise|유산소 운동
+dietary intervention|식이 중재
+control group|대조군
+randomized controlled trial|무작위 대조시험
+diabetes|당뇨병
+fruit|과일
+fruits|과일
+vegetable|채소
+vegetables|채소
+access|접근·접근성
+solar cell|태양전지
+solar cells|태양전지
+photovoltaics|태양광 발전
+open circuit voltage|개방회로전압
+short circuit current|단락전류
+power conversion efficiency|전력 변환 효율
+solar energy conversion|태양에너지 변환
+full inclusion|완전 통합·포용 (문맥 확인)
+p-value|p값
+confidence interval|신뢰구간
+standard deviation|표준편차
+regression|회귀분석
+machine learning|기계학습
+neural network|신경망
+x-ray diffraction|X선 회절
+scanning electron microscopy|주사전자현미경법
+crystal structure|결정 구조
+phase transition|상전이
+grain size|결정립 크기
+tensile strength|인장강도
+yield strength|항복강도
+thermal conductivity|열전도도
+particle size|입자 크기
+lithium ion battery|리튬이온전지
+learning outcome|학습 성과
+educational attainment|교육 성취도
+student engagement|학생 참여
+social inclusion|사회적 포용
+income inequality|소득 불평등
+employment rate|고용률
+carbon capture|탄소 포집
+life cycle assessment|전과정 평가
+greenhouse gas emission|온실가스 배출
+marine pollution|해양 오염
+forest restoration|산림 복원""".splitlines()))
 
 def evidence_order(row):
     section = row['구역']

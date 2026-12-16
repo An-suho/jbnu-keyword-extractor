@@ -6,7 +6,8 @@ import tempfile
 from html import escape
 from pathlib import Path
 from sdg_context import context_candidates, group_candidates
-from sdg_body import analyze as analyze_sdgs, NAMES, recommend, evidence_order
+from sdg_body import analyze as analyze_sdgs, NAMES, recommend, evidence_order, get_korean_meaning
+from research_support import canonical, filter_pdf_edges, linked_goals, redundant_short
 from collections import Counter, defaultdict
 import pandas as pd
 from pypdf import PdfReader
@@ -75,6 +76,7 @@ def clean_metadata_lines(lines):
 
 def prepare(pages, exclude=True):
     page_lines = [(p, [x.strip() for x in t.splitlines() if x.strip()]) for p,t in pages]
+    page_lines = filter_pdf_edges(page_lines, heading)
     # For body-only analysis, trim the entire front matter before an explicit introduction.
     # Preserve original page numbers. Never use a generic numbered heading as this boundary.
     intro_at = next(((pi, li) for pi, (_, ls) in enumerate(page_lines[:3])
@@ -155,7 +157,7 @@ def safe_prepare(pages, exclude):
     return records,intro,fallback
 
 def keywords(records, limit, auto):
-    counts=Counter(); evidence=defaultdict(set); display={}; weight=defaultdict(float)
+    counts=Counter(); evidence=defaultdict(set); display={}; variants=defaultdict(set); weight=defaultdict(float)
     for r in records:
         text=CITE.sub(' ',r['text']); w={'연구 결과':2.0,'결론':2.3,'결과 및 고찰':1.5,'연구 방법':0.65,'고찰':0.8}.get(r['section'],1.0)
         if PURPOSE.search(text): w+=0.8
@@ -166,10 +168,13 @@ def keywords(records, limit, auto):
                     for i in range(len(run)-n+1):
                         phrase=' '.join(run[i:i+n]); k=phrase.casefold()
                         if not re.search(r'(?<!\w)'+re.escape(phrase)+r'(?!\w)',text,re.I): continue
-                        if n==1 and (len(k)<3 or k.isupper()): continue
-                        counts[k]+=1; evidence[k].add(r['id']); display.setdefault(k,phrase); weight[k]+=w
+                        if n==1 and len(k)<3: continue
+                        if n>1 and len(set(k.split()))==1: continue
+                        if n>1 and any(a==b for a,b in zip(k.split(),k.split()[1:])): continue
+                        k=canonical(k)
+                        counts[k]+=1; evidence[k].add(r['id']); display.setdefault(k,phrase); variants[k].add(phrase); weight[k]+=w
             for token in TOKEN.findall(part):
-                if token.casefold() in STOP or len(token)<2 or re.fullmatch(r'[A-Z]{2,5}',token): add(run); run=[]
+                if token.casefold() in STOP or len(token)<2: add(run); run=[]
                 else: run.append(token)
             add(run)
     scored=[]
@@ -179,17 +184,19 @@ def keywords(records, limit, auto):
         score=(weight[k]**0.75)*(1+0.50*(n-1))
         if n==1: score*=0.75
         if k in LOW_PRIORITY: score *= 0.25
+        if k in {'p-value','p-values','doi','issn'}: score *= 0.2
+        if n>1 and (k.split()[0] in {'hour','hours','day','days','week','weeks','month','months','year','years'}): score *= 0.25
         scored.append((score,k,method))
     scored.sort(reverse=True); selected=[]
     for score,k,method in scored:
         if auto and selected and score<scored[0][0]*0.17 and len(selected)>=8: break
-        if any((' '+k+' ' in ' '+old+' ' or ' '+old+' ' in ' '+k+' ') and len(evidence[k]&evidence[old])/min(len(evidence[k]),len(evidence[old]))>=0.85 for _,old,_ in selected): continue
+        if any((redundant_short(k,old) or redundant_short(old,k)) and evidence[k]==evidence[old] for _,old,_ in selected): continue
         selected.append((score,k,method))
         if len(selected)>=limit: break
     rows=[]; groups={}
     for score,k,m in selected: groups[m]=max(groups.get(m,0),score)
     for score,k,m in selected:
-        rows.append({'키워드':display[k],'분류':'방법·분석기법 후보' if m else '연구 핵심용어 후보','출현 횟수':counts[k],'분류 내 상대점수':round(score/groups[m]*100,1),'근거 문장 수':len(evidence[k]),'ids':sorted(evidence[k])})
+        rows.append({'키워드':display[k],'분류':'방법·분석기법 후보' if m else '연구 핵심용어 후보','출현 횟수':counts[k],'분류 내 상대점수':round(score/groups[m]*100,1),'근거 문장 수':len(evidence[k]),'ids':sorted(evidence[k]),'variants':sorted(variants[k],key=str.casefold)})
     return rows
 
 def numbers(records):
@@ -212,7 +219,7 @@ def sections(records):
     return {'연구 목적·가설':[r for r in records if r['section'] in ('서론','구역 미확인') and PURPOSE.search(r['text'])], '연구 방법':[r for r in records if r['section']=='연구 방법' and (METHOD.search(r['text']) or re.search(r'\b(?:collected|measured|prepared|conducted|determined|extracted)\b|측정|실험|조사',r['text'],re.I))], '본 연구 결과 후보':[r for r in records if r['section']=='연구 결과' and (CHANGE.search(r['text']) or NUMBER.search(r['text']))], '결과·고찰 혼합 후보':[r for r in records if r['section']=='결과 및 고찰' and (CHANGE.search(r['text']) or NUMBER.search(r['text']))], '연구 결론':[r for r in records if r['section']=='결론']}
 
 # Only application-owned, per-session research data is removed.
-_RESEARCH_PREFIXES = ('goal58_', 'sdg_picker586_', 'last_picker586_', 'fallback586_', 'pick58_', 'jbnu_input_text_', 'jbnu_input_file_')
+_RESEARCH_PREFIXES = ('goal58_', 'sdg_picker586_', 'last_picker586_', 'fallback586_', 'pick58_', 'research62_', 'jbnu_input_text_', 'jbnu_input_file_')
 def clear_research_state(state, *, reset_input=False):
     for key in list(state.keys()):
         if key in ('pdf55', 'v591') or any(key.startswith(p) for p in _RESEARCH_PREFIXES if reset_input or not p.startswith('jbnu_input_')):
@@ -246,7 +253,7 @@ def highlight61(raw, expression):
 
 def main():
     import streamlit as st
-    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.1.2',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
+    st.set_page_config(page_title='JBNU Research Keyword Explorer 6.2.0',page_icon='🔍',layout='wide',initial_sidebar_state='expanded')
     st.markdown("""
     <style>
     .block-container {max-width:1584px;padding-left:clamp(1rem,3vw,3rem);padding-right:clamp(1rem,3vw,3rem);padding-top:2.6rem;padding-bottom:3rem;}
@@ -316,16 +323,16 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.1.2</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.0</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.1.2')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.2.0')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     with st.sidebar.expander('이용 안내', expanded=False):
         st.info('추출된 키워드 중 실제 연구 내용과 일치하는 용어를 활용하여 초록을 작성할 경우, 해당 SDG 관련 논문으로 분류될 가능성이 있습니다.')
     with st.sidebar.expander('AI 학습 및 한글 의미 제공 안내', expanded=False):
         st.markdown('**AI 학습:** 본 프로그램은 논문 분석 과정에서 생성형 AI를 사용하지 않으며, 입력된 연구자료를 AI 학습에 활용하지 않습니다.')
-        st.markdown('**한글 의미 제공:** 자체 구축한 한·영 키워드 용어집을 기반으로 제공하며, 외부 AI 및 번역 서비스를 이용하지 않습니다. 제공되는 한글 의미는 참고용입니다.')
-        st.markdown('**한글 의미 미등록:** 자체 구축한 한·영 용어집에 등록되지 않은 키워드로, 한글 의미를 별도로 확인해야 합니다. 해당 SDG와의 관련성이나 검색조건 충족 여부와는 무관합니다.')
+        st.markdown('**한글 의미 제공:** 학술 용어집·문맥 규칙·범용 영한 사전(words.json)을 기반으로 제공하며, 외부 AI 및 번역 서비스를 이용하지 않습니다. 제공되는 한글 의미는 참고용이며, 다의어는 원문 문맥 확인이 필요합니다. 범용 사전 출처: jhseo1211/open-english-korean-dict (README 참조).')
+        st.markdown('**한글 의미 미등록:** 사용 중인 사전에서 의미를 확인하지 못한 키워드로, 한글 의미를 별도로 확인해야 합니다. 해당 SDG와의 관련성이나 검색조건 충족 여부와는 무관합니다.')
     with st.sidebar.expander('키워드 추천 기준 안내', expanded=False):
         st.markdown("""
 - **우선 검토:** 연구 목적·결과·결론 등 핵심 구역에 근거가 있어 우선 검토할 수 있는 키워드입니다.
@@ -384,7 +391,7 @@ def main():
     if previous and previous[0]!=sig:
         st.session_state.pop('v591',None)
         for key in list(st.session_state.keys()):
-            if key.startswith(_RESEARCH_PREFIXES[:5]):
+            if key.startswith(_RESEARCH_PREFIXES[:6]):
                 del st.session_state[key]
     a,b=st.columns(2)
     b.button('입력 및 분석 결과 초기화',use_container_width=True,on_click=reset_research)
@@ -422,8 +429,41 @@ def main():
     st.caption('SDG 검색식과 별개로 논문 본문에서 추출한 연구 키워드 후보입니다.')
     research_kw = keywords(rec, 20, False)
     if research_kw:
-        research_df = pd.DataFrame(research_kw)
-        st.dataframe(research_df.drop(columns=['ids'], errors='ignore'), use_container_width=True, hide_index=True)
+        by_id={r['id']:r for r in rec}
+        research_rows=[]
+        for item in research_kw:
+            ids=item['ids']
+            records=[by_id[i] for i in ids if i in by_id]
+            official,extra=linked_goals(item['키워드'],ids,sdg_evidence,context_rows)
+            item['원문 표기']=' · '.join(item['variants'])
+            item['한글 의미']=get_korean_meaning(item['키워드'],[r['raw'] for r in records])
+            labels=[f'SDG {g} (검색식)' for g in sorted(official)]+[f'SDG {g} (확장)' for g in sorted(extra-official)]
+            item['SDG 연계']=' · '.join(labels) or '직접 일치 미확인'
+            item['연계 확인']=bool(labels)
+            research_rows.append({'선택':False,**{k:item[k] for k in ('키워드','원문 표기','한글 의미','SDG 연계','분류','출현 횟수','분류 내 상대점수','근거 문장 수')}})
+        cols=list(research_rows[0])
+        st.caption('선택 칸을 누르면 실제 추출 원문과 PDF 페이지를 확인할 수 있습니다. 상대점수는 분류 확률이 아닙니다.')
+        edited_research=st.data_editor(pd.DataFrame(research_rows),hide_index=True,num_rows='fixed',disabled=cols[1:],column_config={'선택':st.column_config.CheckboxColumn('선택',default=False,width='small')},use_container_width=True,key='research62_table_'+sig)
+        linked=[r for r in research_rows if r['SDG 연계']!='직접 일치 미확인']
+        st.markdown('#### SDG 연계 핵심 키워드')
+        st.caption('동일 표현(일부 단수·복수 통합)이 동일 근거 문장에서 검색된 경우만 표시합니다. 공식 분류나 SDG 기여 확정이 아닙니다.')
+        if linked:
+            st.dataframe(pd.DataFrame(linked)[['키워드','한글 의미','SDG 연계','근거 문장 수']],hide_index=True,use_container_width=True)
+        else: st.info('직접 일치한 핵심 키워드가 없습니다. 아래 SDG 상세 근거를 검토하세요.')
+        chosen=[item for item,checked in zip(research_kw,edited_research['선택']) if checked]
+        st.markdown('#### 선택 키워드 원문 근거')
+        if not chosen: st.caption('위 핵심 연구 키워드 표에서 선택하세요.')
+        else:
+            st.code('; '.join(item['키워드'] for item in chosen),language=None)
+            export=[]
+            for item in chosen:
+                with st.expander(f"{item['키워드']} · {item['한글 의미']} · 근거 {len(item['ids'])}건",expanded=True):
+                    for i in item['ids']:
+                        if i not in by_id: continue
+                        r=by_id[i]
+                        evidence_card(f"{r['section']} | PDF {r['page']} | 문장 {r['id']}",r['raw'],next((v for v in item['variants'] if re.search(r'(?<!\w)'+re.escape(v)+r'(?!\w)',r['text'],re.I)),item['키워드']))
+                        export.append(f"{item['키워드']} | {r['section']} | PDF {r['page']} | 문장 {r['id']}\n{r['raw']}")
+            st.download_button('선택 원문 근거 TXT 저장','\n\n'.join(export),'research_evidence.txt',mime='text/plain',key='research62_download_'+sig)
     else:
         st.info('핵심 연구 키워드 후보가 없습니다.')
     st.markdown('### SDG 관련 키워드')
@@ -481,6 +521,9 @@ def main():
     st.subheader(f'SDG {choice}. {NAMES[choice-1]} — 키워드 후보')
     st.caption('검색식 충족 후보' if choice in hits else '추가 관련 키워드')
     groups=sorted(group_candidates(choice,suggestions,sdg_evidence,context_rows),key=rank61)
+    if any(g.get('duplicate_of') for g in groups):
+        show_duplicates=st.checkbox('중복 표현도 표시 (원문 근거 유지)',False,key=f'pick58_duplicates_{sig}_{choice}')
+        if not show_duplicates: groups=[g for g in groups if not g.get('duplicate_of')]
     if not groups:
         st.info('표현 근거 미검출 — 원문을 확인하세요.')
     else:
@@ -495,7 +538,7 @@ def main():
             row['검토 구분']=' · '.join(display_labels.get(t,t) for t in row['검토 구분'].split(' · '))
             display_rows.append(row)
         st.caption('표의 선택 칸을 눌러 사용할 키워드를 고르세요.')
-        edited=st.data_editor(pd.DataFrame(display_rows,columns=columns),hide_index=True,num_rows='fixed',disabled=columns[1:],column_config={'선택':st.column_config.CheckboxColumn('선택',default=False,width='small')},use_container_width=True,key=f'pick58_table61_{sig}_{choice}')
+        edited=st.data_editor(pd.DataFrame(display_rows,columns=columns),hide_index=True,num_rows='fixed',disabled=columns[1:],column_config={'선택':st.column_config.CheckboxColumn('선택',default=False,width='small')},use_container_width=True,key=f'pick58_table61_{sig}_{choice}_{len(groups)}')
         eligible={g['키워드 후보'] for g in groups if g['eligible']}
         chosen=[w for w,checked in zip(edited['키워드 후보'],edited['선택']) if checked and w in eligible]
         if any(checked and w not in eligible for w,checked in zip(edited['키워드 후보'],edited['선택'])):

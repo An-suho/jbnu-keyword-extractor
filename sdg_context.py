@@ -1,7 +1,8 @@
 """Local bilingual supplementary rules; not Elsevier classification."""
 import re
 from collections import Counter
-from sdg_body import KOREAN
+from sdg_body import KOREAN, get_korean_meaning
+from research_support import canonical, redundant_short, sentence_ids
 RULES = [
 (1,'빈곤 감소','poverty reduction',r'빈곤\s*(?:감소|완화|퇴치)|poverty reduction|poverty alleviation'),
 (2,'식량 안보','food security',r'식량\s*안보|food security'),(2,'작물 수확량','crop yield',r'작물\s*(?:수확량|생산성)|벼\s*(?:수확량|생산성)|crop yields?|rice (?:yield|productivity)'),(2,'토양 비옥도','soil fertility',r'토양\s*비옥도|soil fertility'),(2,'지속가능한 농업','sustainable agriculture',r'지속\s*가능한\s*농업|sustainable agriculture'),
@@ -66,11 +67,11 @@ def group_candidates(goal, suggestions, evidence, context):
     aliases={}
     for r in context:
         if r['SDG']==goal:
-            canonical=norm(r['영문 대응 표현'])
-            for w in (r['본문 표현'],r['한글 의미'],r['영문 대응 표현']): aliases[norm(w)]=canonical
+            canonical_alias=norm(r['영문 대응 표현'])
+            for w in (r['본문 표현'],r['한글 의미'],r['영문 대응 표현']): aliases[norm(w)]=canonical_alias
     def get(word,ko):
-        k=canonical_word(aliases.get(norm(word),norm(word)))
-        if not ko or '미등록' in ko: ko=KOREAN.get(k,ko)
+        k=canonical(aliases.get(norm(word),norm(word)))
+        if not ko or '미등록' in ko: ko=get_korean_meaning(k)
         if k not in groups: groups[k]={'키워드 후보':k,'한글 의미':ko,'sources':set(),'tiers':set(),'evidence':{},'eligible':False}
         g=groups[k]
         if not g['한글 의미'] or '미등록' in g['한글 의미']: g['한글 의미']=ko
@@ -87,5 +88,15 @@ def group_candidates(goal, suggestions, evidence, context):
     out=[]
     for g in groups.values():
         ev=sorted(g['evidence'].values(),key=lambda r:({'연구 결과':0,'결론':1,'결과 및 고찰':2,'서론':3}.get(r['구역'],4),sentence_key(r['문장 번호'])))
-        out.append({'키워드 후보':g['키워드 후보'],'한글 의미':g['한글 의미'],'검색 출처':' · '.join(sorted(g['sources'])),'검토 구분':' · '.join(sorted(g['tiers'])),'근거 문장 수':len(ev),'eligible':g['eligible'],'evidence':ev})
+        meaning=get_korean_meaning(g['키워드 후보'], [r['원문 근거'] for r in ev])
+        if '미등록' in meaning or ('사전 참고' in meaning and g['한글 의미'] and '미등록' not in g['한글 의미']): meaning=g['한글 의미']
+        out.append({'키워드 후보':g['키워드 후보'],'한글 의미':meaning,'검색 출처':' · '.join(sorted(g['sources'])),'검토 구분':' · '.join(sorted(g['tiers'])),'근거 문장 수':len(set().union(*(sentence_ids(r['문장 번호']) for r in ev))),'eligible':g['eligible'],'evidence':ev})
+    for short in out:
+        short_ids=set().union(*(sentence_ids(r['문장 번호']) for r in short['evidence']))
+        short['duplicate_of']=''
+        for long in out:
+            if (short is not long and short_ids and redundant_short(short['키워드 후보'],long['키워드 후보'])
+                and short['검색 출처']==long['검색 출처'] and short['검토 구분']==long['검토 구분']
+                and short_ids==set().union(*(sentence_ids(r['문장 번호']) for r in long['evidence']))):
+                short['duplicate_of']=long['키워드 후보']; break
     return sorted(out,key=lambda r:(not r['eligible'], '우선 검토 후보' not in r['검토 구분'], '검토 필요' in r['검토 구분'], -len(r['키워드 후보'].split()),-r['근거 문장 수'],r['키워드 후보']))
