@@ -323,7 +323,7 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.0</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.1</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
     st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.2.0')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
@@ -425,134 +425,134 @@ def main():
     primary={r['SDG'] for r in suggestions if r['추천 구분']=='우선 검토 후보'} & hits
     goals=sorted(primary)+sorted((hits | {r['SDG'] for r in context_rows})-primary)
     st.subheader('02 분석 결과')
-    st.markdown('### 핵심 연구 키워드')
-    st.caption('SDG 검색식과 별개로 논문 본문에서 추출한 연구 키워드 후보입니다.')
-    research_kw = keywords(rec, 20, False)
-    if research_kw:
-        by_id={r['id']:r for r in rec}
-        research_rows=[]
-        for item in research_kw:
-            ids=item['ids']
-            records=[by_id[i] for i in ids if i in by_id]
-            official,extra=linked_goals(item['키워드'],ids,sdg_evidence,context_rows)
-            item['원문 표기']=' · '.join(item['variants'])
-            item['한글 의미']=get_korean_meaning(item['키워드'],[r['raw'] for r in records])
-            labels=[f'SDG {g} (검색식)' for g in sorted(official)]+[f'SDG {g} (확장)' for g in sorted(extra-official)]
-            item['SDG 연계']=' · '.join(labels) or '직접 일치 미확인'
-            item['연계 확인']=bool(labels)
-            research_rows.append({'선택':False,**{k:item[k] for k in ('키워드','원문 표기','한글 의미','SDG 연계','분류','출현 횟수','분류 내 상대점수','근거 문장 수')}})
-        cols=list(research_rows[0])
-        st.caption('선택 칸을 누르면 실제 추출 원문과 PDF 페이지를 확인할 수 있습니다. 상대점수는 분류 확률이 아닙니다.')
-        edited_research=st.data_editor(pd.DataFrame(research_rows),hide_index=True,num_rows='fixed',disabled=cols[1:],column_config={'선택':st.column_config.CheckboxColumn('선택',default=False,width='small')},use_container_width=True,key='research62_table_'+sig)
-        linked=[r for r in research_rows if r['SDG 연계']!='직접 일치 미확인']
-        st.markdown('#### SDG 연계 핵심 키워드')
-        st.caption('동일 표현(일부 단수·복수 통합)이 동일 근거 문장에서 검색된 경우만 표시합니다. 공식 분류나 SDG 기여 확정이 아닙니다.')
-        if linked:
-            st.dataframe(pd.DataFrame(linked)[['키워드','한글 의미','SDG 연계','근거 문장 수']],hide_index=True,use_container_width=True)
-        else: st.info('직접 일치한 핵심 키워드가 없습니다. 아래 SDG 상세 근거를 검토하세요.')
-        chosen=[item for item,checked in zip(research_kw,edited_research['선택']) if checked]
-        st.markdown('#### 선택 키워드 원문 근거')
-        if not chosen: st.caption('위 핵심 연구 키워드 표에서 선택하세요.')
-        else:
-            st.code('; '.join(item['키워드'] for item in chosen),language=None)
-            export=[]
-            for item in chosen:
-                with st.expander(f"{item['키워드']} · {item['한글 의미']} · 근거 {len(item['ids'])}건",expanded=True):
-                    for i in item['ids']:
-                        if i not in by_id: continue
-                        r=by_id[i]
-                        evidence_card(f"{r['section']} | PDF {r['page']} | 문장 {r['id']}",r['raw'],next((v for v in item['variants'] if re.search(r'(?<!\w)'+re.escape(v)+r'(?!\w)',r['text'],re.I)),item['키워드']))
-                        export.append(f"{item['키워드']} | {r['section']} | PDF {r['page']} | 문장 {r['id']}\n{r['raw']}")
-            st.download_button('선택 원문 근거 TXT 저장','\n\n'.join(export),'research_evidence.txt',mime='text/plain',key='research62_download_'+sig)
-    else:
-        st.info('핵심 연구 키워드 후보가 없습니다.')
     st.markdown('### SDG 관련 키워드')
     st.caption(f'우선 검토 SDG {len(primary)}개 · 추가 검토 SDG {len(goals)-len(primary)}개 · 검색식 충족 {len(hits)}개 · 공식 분류 아님')
     if not goals:
         st.info('관련 후보 미검출 — SDG 관련성 부재를 의미하지 않습니다.')
-        footer(); return
-    st.caption('아래 SDG 이미지를 클릭하면 해당 키워드 후보가 바로 표시됩니다.')
-    selection_key='goal58_'+sig
-    if st.session_state.get(selection_key) not in goals:
-        st.session_state[selection_key]=goals[0]
-    import streamlit.components.v1 as components
-    picker = None
-    try:
-        component_path = Path(tempfile.gettempdir()) / ('jbnu_sdg_picker_' + hashlib.sha256(PICKER_HTML.encode()).hexdigest()[:16])
-        component_path.mkdir(parents=True, exist_ok=True)
-        index = component_path / 'index.html'
-        if not index.is_file() or index.read_text(encoding='utf-8') != PICKER_HTML:
-            index.write_text(PICKER_HTML, encoding='utf-8')
-        picker = components.declare_component('jbnu_sdg_picker586', path=str(component_path))
-    except Exception:
-        st.caption('이미지 선택 기능을 불러오지 못했습니다. 아래 이미지와 버튼을 이용하세요.')
-    cards=[dict(n=n,name=NAMES[n-1],image='data:image/png;base64,'+SDG_ICON_DATA[n]) for n in goals]
-    picker_key='sdg_picker586_'+sig
-    last_key='last_picker586_'+sig
-    # The widget value is available before rendering on a Streamlit rerun.
-    # Consume new clicks before passing the selected argument to the iframe.
-    def accept_pick(value):
-        if value in goals and value != st.session_state.get(last_key):
-            st.session_state[last_key]=value
-            changed=st.session_state[selection_key]!=value
-            st.session_state[selection_key]=value
-            return changed
-        return False
-    accept_pick(st.session_state.get(picker_key))
-    picked=None
-    if picker is not None:
-        try:
-            picked=picker(goals=cards, selected=st.session_state[selection_key], key=picker_key, default=None)
-        except Exception:
-            st.caption('이미지 선택 기능 오류: 아래 버튼을 이용하세요.')
-            picker=None
-    if accept_pick(picked):
-        st.rerun()
-    with st.expander('SDG 직접 선택', expanded=picker is None):
-        for start in range(0,len(goals),8):
-            batch=goals[start:start+8]
-            for col,n in zip(st.columns(len(batch)),batch):
-                with col:
-                    st.image(base64.b64decode(SDG_ICON_DATA[n]),width=94)
-                    if st.button(f'SDG {n}',key=f'fallback586_{sig}_{n}',use_container_width=True):
-                        st.session_state[selection_key]=n
-                        st.rerun()
-    choice=st.session_state[selection_key]
-    st.subheader(f'SDG {choice}. {NAMES[choice-1]} — 키워드 후보')
-    st.caption('검색식 충족 후보' if choice in hits else '추가 관련 키워드')
-    groups=sorted(group_candidates(choice,suggestions,sdg_evidence,context_rows),key=rank61)
-    if any(g.get('duplicate_of') for g in groups):
-        show_duplicates=st.checkbox('중복 표현도 표시 (원문 근거 유지)',False,key=f'pick58_duplicates_{sig}_{choice}')
-        if not show_duplicates: groups=[g for g in groups if not g.get('duplicate_of')]
-    if not groups:
-        st.info('표현 근거 미검출 — 원문을 확인하세요.')
     else:
-        columns=['선택','키워드 후보','한글 의미','검색 출처','검토 구분','근거 문장 수']
-        display_labels = {'우선 검토 후보': '우선 검토', '관련 후보': '관련 가능', '검토 필요': '관련성 확인 필요', '문맥 근거용': '문맥 참고용'}
-        display_rows=[]
-        for g in groups:
-            row={k:g[k] for k in columns if k in g}
-            row['선택']=False
-            if isinstance(row['한글 의미'],str) and row['한글 의미'].strip().startswith('미등록'):
-                row['한글 의미']='한글 의미 미등록'
-            row['검토 구분']=' · '.join(display_labels.get(t,t) for t in row['검토 구분'].split(' · '))
-            display_rows.append(row)
-        st.caption('표의 선택 칸을 눌러 사용할 키워드를 고르세요.')
-        edited=st.data_editor(pd.DataFrame(display_rows,columns=columns),hide_index=True,num_rows='fixed',disabled=columns[1:],column_config={'선택':st.column_config.CheckboxColumn('선택',default=False,width='small')},use_container_width=True,key=f'pick58_table61_{sig}_{choice}_{len(groups)}')
-        eligible={g['키워드 후보'] for g in groups if g['eligible']}
-        chosen=[w for w,checked in zip(edited['키워드 후보'],edited['선택']) if checked and w in eligible]
-        if any(checked and w not in eligible for w,checked in zip(edited['키워드 후보'],edited['선택'])):
-            st.caption('문맥 참고용 표현은 키워드 복사에서 제외됩니다.')
-        if chosen: st.code('; '.join(chosen),language=None)
-        checked_words={w for w,checked in zip(edited['키워드 후보'],edited['선택']) if checked}
-        if not checked_words:
-            st.caption('키워드를 선택하면 해당 원문 근거가 표시됩니다.')
-        for i,g in enumerate(groups):
-            if g['키워드 후보'] not in checked_words:
-                continue
-            with st.expander(f"{g['키워드 후보']} · 원문 근거 {len(g['evidence'])}건"):
-                for r in g['evidence']:
-                    evidence_card(f"{r['구역']} | PDF {r['PDF 페이지']} | 문장 {r['문장 번호']}",r['원문 근거'],r.get('본문 표현',''))
+        st.caption('아래 SDG 이미지를 클릭하면 해당 키워드 후보가 바로 표시됩니다.')
+        selection_key='goal58_'+sig
+        if st.session_state.get(selection_key) not in goals:
+            st.session_state[selection_key]=goals[0]
+        import streamlit.components.v1 as components
+        picker = None
+        try:
+            component_path = Path(tempfile.gettempdir()) / ('jbnu_sdg_picker_' + hashlib.sha256(PICKER_HTML.encode()).hexdigest()[:16])
+            component_path.mkdir(parents=True, exist_ok=True)
+            index = component_path / 'index.html'
+            if not index.is_file() or index.read_text(encoding='utf-8') != PICKER_HTML:
+                index.write_text(PICKER_HTML, encoding='utf-8')
+            picker = components.declare_component('jbnu_sdg_picker586', path=str(component_path))
+        except Exception:
+            st.caption('이미지 선택 기능을 불러오지 못했습니다. 아래 이미지와 버튼을 이용하세요.')
+        cards=[dict(n=n,name=NAMES[n-1],image='data:image/png;base64,'+SDG_ICON_DATA[n]) for n in goals]
+        picker_key='sdg_picker586_'+sig
+        last_key='last_picker586_'+sig
+        # The widget value is available before rendering on a Streamlit rerun.
+        # Consume new clicks before passing the selected argument to the iframe.
+        def accept_pick(value):
+            if value in goals and value != st.session_state.get(last_key):
+                st.session_state[last_key]=value
+                changed=st.session_state[selection_key]!=value
+                st.session_state[selection_key]=value
+                return changed
+            return False
+        accept_pick(st.session_state.get(picker_key))
+        picked=None
+        if picker is not None:
+            try:
+                picked=picker(goals=cards, selected=st.session_state[selection_key], key=picker_key, default=None)
+            except Exception:
+                st.caption('이미지 선택 기능 오류: 아래 버튼을 이용하세요.')
+                picker=None
+        if accept_pick(picked):
+            st.rerun()
+        with st.expander('SDG 직접 선택', expanded=picker is None):
+            for start in range(0,len(goals),8):
+                batch=goals[start:start+8]
+                for col,n in zip(st.columns(len(batch)),batch):
+                    with col:
+                        st.image(base64.b64decode(SDG_ICON_DATA[n]),width=94)
+                        if st.button(f'SDG {n}',key=f'fallback586_{sig}_{n}',use_container_width=True):
+                            st.session_state[selection_key]=n
+                            st.rerun()
+        choice=st.session_state[selection_key]
+        st.subheader(f'SDG {choice}. {NAMES[choice-1]} — 키워드 후보')
+        st.caption('검색식 충족 후보' if choice in hits else '추가 관련 키워드')
+        groups=sorted(group_candidates(choice,suggestions,sdg_evidence,context_rows),key=rank61)
+        if any(g.get('duplicate_of') for g in groups):
+            show_duplicates=st.checkbox('중복 표현도 표시 (원문 근거 유지)',False,key=f'pick58_duplicates_{sig}_{choice}')
+            if not show_duplicates: groups=[g for g in groups if not g.get('duplicate_of')]
+        if not groups:
+            st.info('표현 근거 미검출 — 원문을 확인하세요.')
+        else:
+            columns=['선택','키워드 후보','한글 의미','검색 출처','검토 구분','근거 문장 수']
+            display_labels = {'우선 검토 후보': '우선 검토', '관련 후보': '관련 가능', '검토 필요': '관련성 확인 필요', '문맥 근거용': '문맥 참고용'}
+            display_rows=[]
+            for g in groups:
+                row={k:g[k] for k in columns if k in g}
+                row['선택']=False
+                if isinstance(row['한글 의미'],str) and row['한글 의미'].strip().startswith('미등록'):
+                    row['한글 의미']='한글 의미 미등록'
+                row['검토 구분']=' · '.join(display_labels.get(t,t) for t in row['검토 구분'].split(' · '))
+                display_rows.append(row)
+            st.caption('표의 선택 칸을 눌러 사용할 키워드를 고르세요.')
+            edited=st.data_editor(pd.DataFrame(display_rows,columns=columns),hide_index=True,num_rows='fixed',disabled=columns[1:],column_config={'선택':st.column_config.CheckboxColumn('선택',default=False,width='small')},use_container_width=True,key=f'pick58_table61_{sig}_{choice}_{len(groups)}')
+            eligible={g['키워드 후보'] for g in groups if g['eligible']}
+            chosen=[w for w,checked in zip(edited['키워드 후보'],edited['선택']) if checked and w in eligible]
+            if any(checked and w not in eligible for w,checked in zip(edited['키워드 후보'],edited['선택'])):
+                st.caption('문맥 참고용 표현은 키워드 복사에서 제외됩니다.')
+            if chosen: st.code('; '.join(chosen),language=None)
+            checked_words={w for w,checked in zip(edited['키워드 후보'],edited['선택']) if checked}
+            if not checked_words:
+                st.caption('키워드를 선택하면 해당 원문 근거가 표시됩니다.')
+            for i,g in enumerate(groups):
+                if g['키워드 후보'] not in checked_words:
+                    continue
+                with st.expander(f"{g['키워드 후보']} · 원문 근거 {len(g['evidence'])}건"):
+                    for r in g['evidence']:
+                        evidence_card(f"{r['구역']} | PDF {r['PDF 페이지']} | 문장 {r['문장 번호']}",r['원문 근거'],r.get('본문 표현',''))
+    with st.expander('핵심 연구 키워드 및 SDG 연계 (펼쳐보기)', expanded=False):
+        st.caption('SDG 검색식과 별개로 논문 본문에서 추출한 연구 키워드 후보입니다.')
+        research_kw = keywords(rec, 20, False)
+        if research_kw:
+            by_id={r['id']:r for r in rec}
+            research_rows=[]
+            for item in research_kw:
+                ids=item['ids']
+                records=[by_id[i] for i in ids if i in by_id]
+                official,extra=linked_goals(item['키워드'],ids,sdg_evidence,context_rows)
+                item['원문 표기']=' · '.join(item['variants'])
+                item['한글 의미']=get_korean_meaning(item['키워드'],[r['raw'] for r in records])
+                labels=[f'SDG {g} (검색식)' for g in sorted(official)]+[f'SDG {g} (확장)' for g in sorted(extra-official)]
+                item['SDG 연계']=' · '.join(labels) or '직접 일치 미확인'
+                item['연계 확인']=bool(labels)
+                research_rows.append({'선택':False,**{k:item[k] for k in ('키워드','원문 표기','한글 의미','SDG 연계','분류','출현 횟수','분류 내 상대점수','근거 문장 수')}})
+            cols=list(research_rows[0])
+            st.caption('선택 칸을 누르면 실제 추출 원문과 PDF 페이지를 확인할 수 있습니다. 상대점수는 분류 확률이 아닙니다.')
+            edited_research=st.data_editor(pd.DataFrame(research_rows),hide_index=True,num_rows='fixed',disabled=cols[1:],column_config={'선택':st.column_config.CheckboxColumn('선택',default=False,width='small')},use_container_width=True,key='research62_table_'+sig)
+            linked=[r for r in research_rows if r['SDG 연계']!='직접 일치 미확인']
+            st.markdown('#### SDG 연계 핵심 키워드')
+            st.caption('동일 표현(일부 단수·복수 통합)이 동일 근거 문장에서 검색된 경우만 표시합니다. 공식 분류나 SDG 기여 확정이 아닙니다.')
+            if linked:
+                st.dataframe(pd.DataFrame(linked)[['키워드','한글 의미','SDG 연계','근거 문장 수']],hide_index=True,use_container_width=True)
+            else: st.info('직접 일치한 핵심 키워드가 없습니다. 위 SDG 상세 근거를 검토하세요.')
+            chosen=[item for item,checked in zip(research_kw,edited_research['선택']) if checked]
+            st.markdown('#### 선택 키워드 원문 근거')
+            if not chosen: st.caption('핵심 연구 키워드 표에서 선택하세요.')
+            else:
+                st.code('; '.join(item['키워드'] for item in chosen),language=None)
+                export=[]
+                for item in chosen:
+                    with st.expander(f"{item['키워드']} · {item['한글 의미']} · 근거 {len(item['ids'])}건",expanded=True):
+                        for i in item['ids']:
+                            if i not in by_id: continue
+                            r=by_id[i]
+                            evidence_card(f"{r['section']} | PDF {r['page']} | 문장 {r['id']}",r['raw'],next((v for v in item['variants'] if re.search(r'(?<!\w)'+re.escape(v)+r'(?!\w)',r['text'],re.I)),item['키워드']))
+                            export.append(f"{item['키워드']} | {r['section']} | PDF {r['page']} | 문장 {r['id']}\n{r['raw']}")
+                st.download_button('선택 원문 근거 TXT 저장','\n\n'.join(export),'research_evidence.txt',mime='text/plain',key='research62_download_'+sig)
+        else:
+            st.info('핵심 연구 키워드 후보가 없습니다.')
     footer()
 
 if __name__=='__main__': main()
