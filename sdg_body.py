@@ -107,7 +107,7 @@ def recommend(evidence, summary):
         goalsets[r['본문 표현']].add(r['SDG'])
     output=[]
     for (goal,word),rows in groups.items():
-        core=[r for r in rows if (r['구역'] in ('연구 결과','결론','결과 및 고찰') or (r['구역']=='서론' and PURPOSE.search(r['원문 근거']))) and not CITED.search(r['원문 근거'])]
+        core=[r for r in rows if (r['구역'] in ('연구 방법','연구 결과','결론','결과 및 고찰') or (r['구역']=='서론' and PURPOSE.search(r['원문 근거']))) and not CITED.search(r['원문 근거'])]
         ambiguous = word in GENERIC or len(word.split()) == 1 or len(goalsets[word])>1
         prox = any(re.search(r'\b(?:W|PRE)/\d+', r['쿼리 조건'], re.I) for r in rows)
         fragment = prox or len(word.split()) > 6 or bool(re.search(r'\b(?:these|those|this|which|that|of the|in the)\b', word))
@@ -117,7 +117,7 @@ def recommend(evidence, summary):
             tier='검토 필요'
             reason='단일어·일반어·복수 SDG 또는 조건 판정 보류'
         elif core:
-            tier='우선 검토 후보'; reason='목적·결과·결론 구역 근거 있음'
+            tier='우선 검토 후보'; reason='목적·방법·결과·결론 구역 근거 있음'
         else:
             tier='관련 후보'; reason='배경·방법·고찰 등 근거 중심'
         output.append({'SDG':goal,'본문 표현':word,'한글 의미':KOREAN.get(word,'미등록 — 직접 확인'),'추천 구분':tier,'판단 근거':reason,'핵심 구역 근거':len(core),'근거 건수':len(rows),'쿼리 조건':' | '.join(sorted({q for r in rows for q in r['쿼리 조건'].split(' | ')}))})
