@@ -413,9 +413,10 @@ def main():
     elif exclude and not intro: st.caption('서론 경계 미확인: 초록 제외 여부를 원문에서 확인하세요.')
     count=Counter(r['section'] for r in rec)
     hits={r['SDG'] for r in sdg_summary if r['상태']=='본문 검색조건 충족 후보'}
-    goals=sorted(hits | {r['SDG'] for r in context_rows})
+    primary={r['SDG'] for r in suggestions if r['추천 구분']=='우선 검토 후보'} & hits
+    goals=sorted(primary)+sorted((hits | {r['SDG'] for r in context_rows})-primary)
     st.subheader('02  분석 결과')
-    st.caption(f'관련 SDG 후보 {len(goals)}개 · 검색식 충족 {len(hits)}개 · 공식 분류 아님')
+    st.caption(f'우선 검토 SDG {len(primary)}개 · 추가 검토 SDG {len(goals)-len(primary)}개 · 검색식 충족 {len(hits)}개 · 공식 분류 아님')
     if not goals:
         st.info('관련 후보 미검출 — SDG 관련성 부재를 의미하지 않습니다.')
         footer(); return
