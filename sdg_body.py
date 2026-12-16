@@ -108,7 +108,7 @@ def recommend(evidence, summary):
     output=[]
     for (goal,word),rows in groups.items():
         core=[r for r in rows if (r['구역'] in ('연구 방법','연구 결과','결론','결과 및 고찰') or (r['구역']=='서론' and PURPOSE.search(r['원문 근거']))) and not CITED.search(r['원문 근거'])]
-        ambiguous = word in GENERIC or len(word.split()) == 1 or len(goalsets[word])>1
+        ambiguous = word in GENERIC or len(word.split()) == 1 or (len(goalsets[word]) > 1 and len(core) < 2)
         prox = any(re.search(r'\b(?:W|PRE)/\d+', r['쿼리 조건'], re.I) for r in rows)
         fragment = prox or len(word.split()) > 6 or bool(re.search(r'\b(?:these|those|this|which|that|of the|in the)\b', word))
         if fragment:
@@ -116,7 +116,7 @@ def recommend(evidence, summary):
         elif statuses.get(goal) != '본문 검색조건 충족 후보' or ambiguous:
             tier='검토 필요'
             reason='단일어·일반어·복수 SDG 또는 조건 판정 보류'
-        elif core:
+        elif core and len(rows) >= 2:
             tier='우선 검토 후보'; reason='목적·방법·결과·결론 구역 근거 있음'
         else:
             tier='관련 후보'; reason='배경·방법·고찰 등 근거 중심'
