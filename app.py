@@ -10,6 +10,7 @@ from sdg_body import analyze as analyze_sdgs, NAMES, recommend, evidence_order
 from collections import Counter, defaultdict
 import pandas as pd
 from pypdf import PdfReader
+import fitz
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
 PICKER_HTML = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>\nbody{margin:0;font-family:Arial,sans-serif;color:#172b45} #goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;padding:4px} button{background:white;border:2px solid #cbd5e1;border-radius:10px;padding:9px;cursor:pointer;color:#172b45;font:inherit;font-weight:bold} button:hover,button:focus-visible{border-color:#004386} button[aria-pressed=true]{border:3px solid #004386;background:#edf5ff} img{display:block;width:94px;max-width:100%;height:auto;margin:0 auto 6px} small{display:block;font-size:12px} </style></head><body><div id="goals"></div><script>\nconst root=document.getElementById(\'goals\');\nfunction send(type,extra={}){window.parent.postMessage({isStreamlitMessage:true,type,...extra},\'*\')}\nfunction resize(){send(\'streamlit:setFrameHeight\',{height:Math.ceil(document.body.getBoundingClientRect().height)+4})}\nwindow.addEventListener(\'message\',e=>{if(e.source!==window.parent||e.data?.type!==\'streamlit:render\')return;const a=e.data.args;root.replaceChildren();for(const g of a.goals){const b=document.createElement(\'button\');b.type=\'button\';b.setAttribute(\'aria-pressed\',String(g.n===a.selected));b.setAttribute(\'aria-label\',`SDG ${g.n} ${g.name}`);if(g.image){const im=document.createElement(\'img\');im.src=g.image;im.alt=\'\';im.onload=resize;b.append(im)}const s=document.createElement(\'small\');s.textContent=`SDG ${g.n} · ${g.name}`;b.append(s);b.disabled=!!e.data.disabled;b.onclick=()=>{for(const x of root.children)x.setAttribute(\'aria-pressed\',String(x===b));send(\'streamlit:setComponentValue\',{value:g.n,dataType:\'json\'})};root.append(b)}resize()});\nnew ResizeObserver(resize).observe(root);send(\'streamlit:componentReady\',{apiVersion:1});resize();\n</script></body></html>\n'
@@ -362,7 +363,8 @@ def main():
                         pages=cached[1]
                     else:
                         with st.spinner('PDF 본문 읽는 중'):
-                            reader=PdfReader(io.BytesIO(file_bytes)); pages=[(i+1,p.extract_text() or '') for i,p in enumerate(reader.pages)]
+                            with fitz.open(stream=file_bytes, filetype="pdf") as doc:
+                                pages = [(i+1, p.get_text("text", sort=True)) for i, p in enumerate(doc)]
                         st.session_state['pdf55']=(file_key,pages)
                     missing=[str(p) for p,t in pages if not t.strip()]
                     if missing: st.warning('텍스트 미추출 페이지: '+', '.join(missing))
