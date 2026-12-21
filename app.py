@@ -1,4 +1,5 @@
 import re
+import unicodedata
 import hashlib
 import base64
 import io
@@ -19,12 +20,12 @@ SDG_ICON_DATA = {1: 'iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAYAAAA5ZDbSAAAACXBIWXMAAC4
 
 HEADINGS = {
     'abstract': '초록', 'summary': '초록', '초록': '초록', '요약': '초록',
-    'introduction': '서론', '서 론': '서론', '서언': '서론', '서 언': '서론', '맺음말': '결론', '결 론': '결론', '참 고 문 헌': '제외', '실험 방법': '연구 방법', '실험방법': '연구 방법', '실험 결과': '연구 결과', 'background': '서론', '서론': '서론',
-    'materials and methods': '연구 방법', 'methods and materials': '연구 방법',
+    'introduction': '서론', '서 론': '서론', '서언': '서론', '서 언': '서론', '맺음말': '결론', '결 론': '결론', '참 고 문 헌': '제외', '실험 방법': '연구 방법', '실험방법': '연구 방법', '실험 결과': '연구 결과', 'background': '서론', '서론': '서론', 'general introduction': '서론', 'introduction and background': '서론', 'background and introduction': '서론', '연구 배경': '서론', '서론 및 연구 배경': '서론',
+    'materials and methods': '연구 방법', 'experimental methods': '연구 방법', 'experimental procedure': '연구 방법', 'experimental procedures': '연구 방법', 'experimental section': '연구 방법', 'experimental details': '연구 방법', 'experimental methods and materials': '연구 방법', 'materials & methods': '연구 방법', 'methods and materials': '연구 방법',
     'methods': '연구 방법', 'methodology': '연구 방법', 'experimental': '연구 방법', '연구 방법': '연구 방법', '재료 및 방법': '연구 방법',
     'results': '연구 결과', '연구 결과': '연구 결과', '결과': '연구 결과',
-    'discussion': '고찰', '고찰': '고찰', 'results and discussion': '결과 및 고찰', '결과 및 고찰': '결과 및 고찰',
-    'conclusion': '결론', 'conclusions': '결론', '결론': '결론',
+    'discussion': '고찰', '고찰': '고찰', 'results and discussion': '결과 및 고찰', 'results & discussion': '결과 및 고찰', 'results and discussions': '결과 및 고찰', 'experimental results and discussion': '결과 및 고찰', 'results and analysis': '결과 및 고찰', '결과 및 고찰': '결과 및 고찰',
+    'conclusion': '결론', 'summary and conclusions': '결론', 'concluding remarks': '결론', 'discussion and conclusion': '결론', 'conclusion and future work': '결론', 'conclusions': '결론', '결론': '결론',
     'references': '제외', 'bibliography': '제외', '참고문헌': '제외', 'acknowledgements': '제외', 'acknowledgments': '제외', 'author contributions': '제외', 'funding': '제외', 'declarations': '제외', 'supplementary information': '제외'
 }
 STOP = set(ENGLISH_STOP_WORDS) | set('study studies research paper article figure figures fig table tables et al result results findings shown using used investigated investigate hypothesized observed demonstrated revealed significantly significant respectively compared treatment treatments showed found increased decreased improved enhanced effect effects level levels different individual current previous present also analysis data values copyright author authors page pages open access 연구 논문 결과 분석 사용 이용 대한 위한 통해 따른 또한 경우 있다 있으며 하였다 한다 이러한 것으로 것이다 나타났다 관련 수행 확인 각각 그리고'.split())
@@ -38,15 +39,169 @@ NUM = r'[+\-−–]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?'
 UNIT = r'(?:%|℃|°\s*[CF]|K\b|(?:nm|[μµ]m|mm|cm|km|m|kg|mg|g|[μµ]g|mL|L|MPa|GPa|kPa|Pa|mV|V|mA|A|eV|Hz|kHz|MHz|rpm|ppm|ppb|bp|h|min|s|t|M|N|days?|years?|hours?|minutes?|seconds?|fold)(?:\s*(?:[·/]\s*)?(?:kg|g|ha|cm|m|L)(?:\s*[−–-]?\s*[123]|[⁻¹²³]+))?(?![\w])|명|건|개|시간|일|년|배)'
 NUMBER = re.compile(r'(?<![\w.])(?:[pP]\s*(?:<=|>=|[<≤=>≥])\s*'+NUM+r'|[nN]\s*=\s*\d+|(?:R²|R2|[Rr])\s*=\s*'+NUM+r'|'+NUM+r'(?:\s*(?:±|[–—−-]|\bto\b|~)\s*'+NUM+r')?\s*'+UNIT+r')')
 
-def heading(line):
-    key = re.sub(r'^\s*(?:\d+(?:\.\d+)*(?:[.)]\s*|\s+)|[IVX]+[.)]\s*)', '', line.strip(), flags=re.I).strip(':： .').casefold()
+def heading_parts(line):
+    # PDF extraction can put a heading and its first sentence on one line.
+    normalized=unicodedata.normalize('NFKC',line).replace('\u200b','').replace('\ufeff','')
+    unnumbered = re.sub(r'^\s*(?:\d+(?:\.\d+)*(?:[.)]\s*|\s+)|[IVX]+[.)]\s*)', '', normalized.strip(), flags=re.I)
+    key = unnumbered.strip(':： .').casefold()
     compact = re.sub(r'\s+', '', key)
     for name, section in HEADINGS.items():
-        if compact == re.sub(r'\s+', '', name): return section
+        if compact == re.sub(r'\s+', '', name):
+            return section, ''
+    # Only a known heading followed by an explicit separator is accepted.
+    inline = re.match(r'^([^:：.]+?)(?:[:：]\s*|\.\s+)(\S.*)$', unnumbered)
+    if inline:
+        prefix = re.sub(r'\s+', '', inline.group(1).casefold())
+        for name, section in HEADINGS.items():
+            if prefix == re.sub(r'\s+', '', name):
+                return section, inline.group(2)
+    # Journals also print a bold Abstract label followed by prose without a colon.
+    abstract_inline=re.match(r'^(?:abstract|초\s*록|요\s*약)\s+(\S.*)$',unnumbered,re.I)
+    if abstract_inline:
+        return '초록', abstract_inline.group(1)
     # Numbered topical headings in reviews need not be named Introduction/Methods.
     if re.match(r'^\s*\d+(?:\.\d+)*[.)]\s+', line) and len(key)<65 and re.match(r'[가-힣]',key) and not re.search(r'[.!?。,;]$',key):
-        return '본문 기타'
-    return None
+        return '본문 기타', ''
+    return None, ''
+
+def heading(line):
+    return heading_parts(line)[0]
+
+# Retain PDF line coordinates: a global y/x sort can splice two columns
+# into a single sentence. Detect persistent gutters from parallel text rows.
+def pdf_text_lines(page):
+    rows=[]
+    width=float(page.rect.width)
+    for block in page.get_text('dict', sort=False).get('blocks',[]):
+        if block.get('type',0)!=0:
+            continue
+        for line in block.get('lines',[]):
+            spans=[sp for sp in line.get('spans',[]) if sp.get('text','').strip()]
+            if not spans:
+                continue
+            direction=line.get('dir',(1,0))
+            if direction[0]<0.8 or abs(direction[1])>0.3:
+                # Rotated marginal labels are not ordinary reading-order text.
+                continue
+            spans.sort(key=lambda sp:sp['bbox'][0])
+            # Some PDFs store two visually separate columns in one logical line.
+            # Split only at an unusually large physical gap, never at normal words.
+            gap_limit=max(18.0,width*0.035)
+            parts=[]; current=[]
+            for sp in spans:
+                if current and sp['bbox'][0]-current[-1]['bbox'][2]>gap_limit:
+                    parts.append(current); current=[]
+                current.append(sp)
+            if current: parts.append(current)
+            for part in parts:
+                text=''
+                for i,sp in enumerate(part):
+                    t=sp['text']
+                    if text and i and not text[-1].isspace() and not t[0].isspace():
+                        gap=sp['bbox'][0]-part[i-1]['bbox'][2]
+                        if gap>max(0.6,float(sp.get('size',10))*0.14):
+                            text+=' '
+                    text+=t
+                text=text.strip()
+                if not text: continue
+                x0=min(sp['bbox'][0] for sp in part)
+                y0=min(sp['bbox'][1] for sp in part)
+                x1=max(sp['bbox'][2] for sp in part)
+                y1=max(sp['bbox'][3] for sp in part)
+                rows.append((x0,y0,x1,y1,text))
+    return rows
+
+def _parallel_support(left,right,typical_height):
+    # Count rows that coexist vertically, not separate top/bottom paragraphs.
+    if not left or not right: return 0
+    overlap=max(0.0,min(max(r[3] for r in left),max(r[3] for r in right))-
+                max(min(r[1] for r in left),min(r[1] for r in right)))
+    if overlap<2.5*typical_height: return 0
+    a=[(r[1]+r[3])/2 for r in left]
+    b=[(r[1]+r[3])/2 for r in right]
+    tolerance=max(4,typical_height*1.15)
+    return min(sum(any(abs(y-z)<=tolerance for z in b) for y in a),
+               sum(any(abs(y-z)<=tolerance for z in a) for y in b))
+
+def _column_gutters(rows,width):
+    if len(rows)<6 or width<=0: return []
+    heights=sorted(max(1,r[3]-r[1]) for r in rows)
+    h=heights[len(heights)//2]
+    # Candidate cut positions are tested in the central part of the page;
+    # persistent left/right text and vertical overlap are both required.
+    min_width=width*0.14
+    eligible=[r for r in rows if r[2]-r[0]>=min_width and len(r[4])>=8]
+    if len(eligible)<6: return []
+    tolerance=max(1.0,width*.004)
+    def sides(cuts):
+        bounds=[0]+cuts+[width]
+        return [[r for r in eligible if r[0]>=a-tolerance and r[2]<=b+tolerance]
+                for a,b in zip(bounds,bounds[1:])]
+    choices=[]
+    for i in range(32,69):
+        x=width*i/100
+        left,right=sides([x])
+        support=_parallel_support(left,right,h)
+        if support>=3 and min(len(left),len(right))>=3:
+            # Prefer a gutter with simultaneous text, few crossing rows
+            # and a center position rather than a cut through a paragraph.
+            crossing=len(eligible)-len(left)-len(right)
+            score=2*support+min(len(left),len(right))-.4*crossing
+            choices.append((score,-abs(i-50),x))
+    # Three columns are accepted only with independent parallel evidence
+    # in all three bands; otherwise use a conservative two/one-column mode.
+    triples=[]
+    for i in range(27,40,2):
+        for j in range(61,74,2):
+            cuts=[width*i/100,width*j/100]
+            l,m,r=sides(cuts)
+            a=_parallel_support(l,m,h); b=_parallel_support(m,r,h)
+            if min(a,b,len(l),len(m),len(r))<3: continue
+            crossing=len(eligible)-len(l)-len(m)-len(r)
+            score=2*min(a,b)+min(len(l),len(m),len(r))-.4*crossing
+            triples.append((score,-abs(i-33)-abs(j-67),cuts))
+    if triples:
+        score,_,cuts=max(triples)
+        # Three sustained bands must account for most eligible text.
+        columns=sides(cuts)
+        if sum(map(len,columns))>=.7*len(eligible) and score>0:
+            return cuts
+    return [max(choices)[2]] if choices else []
+
+def extract_pdf_page(page):
+    rows=pdf_text_lines(page)
+    if not rows:
+        return page.get_text('text',sort=False)
+    width=float(page.rect.width)
+    cuts=_column_gutters(rows,width)
+    # One-column pages use geometric line order; multi-column pages use
+    # column order within bands separated by genuinely spanning lines.
+    def row_order(r):
+        return (round((r[1]+r[3])/2,1),r[0])
+    ordered=sorted(rows,key=row_order)
+    if not cuts:
+        return '\n'.join(r[4] for r in ordered)
+    tol=max(1.0,width*.004)
+    band=[]; out=[]
+    def col_index(r):
+        if any(r[0]<x-tol and r[2]>x+tol for x in cuts):
+            return None
+        return sum((r[0]+r[2])/2>x for x in cuts)
+    def flush_band():
+        if not band: return
+        members=[[] for _ in range(len(cuts)+1)]
+        for r in band: members[col_index(r)].append(r)
+        for member in members:
+            out.extend(r[4] for r in sorted(member,key=row_order))
+        band.clear()
+    for r in ordered:
+        if col_index(r) is None:
+            flush_band()
+            out.append(r[4])
+        else:
+            band.append(r)
+    flush_band()
+    return '\n'.join(out)
 
 # Filter publication metadata before either SDG search sees the text.
 META_START = re.compile(r'^\s*[*†‡¹²³\d. ]*(?:correspondence(?:\s+to)?|corresponding authors?|author affiliations?|affiliations?|교신\s*저자|저자\s*소속)\s*(?:[:：]|$)', re.I)
@@ -97,7 +252,7 @@ def prepare(pages, exclude=True):
     edges = Counter(x for _, ls in page_lines for x in set(ls[:2]+ls[-2:]))
     has_intro = any(heading(l)=='서론' for _,ls in page_lines for l in ls)
     active = True
-    section = '구역 미확인'; records=[]; buf=[]; start=None; end=None
+    section = '본문 기타'; records=[]; buf=[]; start=None; end=None
     first_page = page_lines[0][0] if page_lines else None
     body_started=False
     def flush():
@@ -119,7 +274,7 @@ def prepare(pages, exclude=True):
         for i,line in enumerate(lines):
             if not heading(line) and (i<2 or i>=len(lines)-2) and (edges[line]>=2 or re.match(r'^Page\s+\d+\s+of\s+\d+$',line,re.I) or re.match(r'^.*\bet al\.\s+.*\(\d{4}\)\s*\d+:\d+\s*$',line,re.I) or re.fullmatch(r'\d+',line)):
                 continue
-            h=heading(line)
+            h, remainder=heading_parts(line)
             inline=re.match(r'^(abstract|summary|초\s*록|요\s*약)\s*[:：.]\s*(.+)$',line,re.I)
             if inline and page==first_page and not body_started:
                 flush(); section='초록'; active=not exclude
@@ -129,13 +284,14 @@ def prepare(pages, exclude=True):
                 if h=='제외': return records,has_intro
                 section=h; active=not(exclude and h=='초록')
                 if h!='초록': body_started=True
-                continue
+                if not remainder: continue
+                line=remainder
             if not body_started and re.match(r'^(?:key\s*words?|주\s*제\s*어|핵\s*심\s*어|키\s*워\s*드)\s*[:：\s]',line,re.I):
-                flush(); section='구역 미확인'; active=True
+                flush(); section='본문 기타'; active=True
                 if exclude: continue
             # Never propagate an unclosed abstract across PDF pages.
             if page!=first_page and section=='초록':
-                flush(); section='구역 미확인'; active=True; body_started=True
+                flush(); section='본문 기타'; active=True; body_started=True
             if not active: continue
             if not buf: start=page
             end=page; buf.append(line)
@@ -216,7 +372,7 @@ def numbers(records):
     return rows
 
 def sections(records):
-    return {'연구 목적·가설':[r for r in records if r['section'] in ('서론','구역 미확인') and PURPOSE.search(r['text'])], '연구 방법':[r for r in records if r['section']=='연구 방법' and (METHOD.search(r['text']) or re.search(r'\b(?:collected|measured|prepared|conducted|determined|extracted)\b|측정|실험|조사',r['text'],re.I))], '본 연구 결과 후보':[r for r in records if r['section']=='연구 결과' and (CHANGE.search(r['text']) or NUMBER.search(r['text']))], '결과·고찰 혼합 후보':[r for r in records if r['section']=='결과 및 고찰' and (CHANGE.search(r['text']) or NUMBER.search(r['text']))], '연구 결론':[r for r in records if r['section']=='결론']}
+    return {'연구 목적·가설':[r for r in records if r['section'] in ('서론','본문 기타') and PURPOSE.search(r['text'])], '연구 방법':[r for r in records if r['section']=='연구 방법' and (METHOD.search(r['text']) or re.search(r'\b(?:collected|measured|prepared|conducted|determined|extracted)\b|측정|실험|조사',r['text'],re.I))], '본 연구 결과 후보':[r for r in records if r['section']=='연구 결과' and (CHANGE.search(r['text']) or NUMBER.search(r['text']))], '결과·고찰 혼합 후보':[r for r in records if r['section']=='결과 및 고찰' and (CHANGE.search(r['text']) or NUMBER.search(r['text']))], '연구 결론':[r for r in records if r['section']=='결론']}
 
 # Only application-owned, per-session research data is removed.
 _RESEARCH_PREFIXES = ('goal58_', 'sdg_picker586_', 'last_picker586_', 'fallback586_', 'pick58_', 'research62_', 'jbnu_input_text_', 'jbnu_input_file_')
@@ -236,6 +392,67 @@ def rank61(group):
     word=group['키워드 후보'].casefold().strip()
     tier=group['검토 구분']
     return (not group['eligible'], word in GENERIC61, '우선 검토 후보' not in tier, '검토 필요' in tier, -min(len(word.split()),5), -group['근거 문장 수'], word)
+
+# Separate research-focus ranking from Elsevier query matching.
+# A wastewater-treatment study may mention health as motivation (SDG 3.9),
+# while its direct measured intervention concerns water quality (SDG 6.3).
+_WATER_FOCUS = re.compile(
+    r"\b(?:waste[\s-]*water|sewage|industrial\s+effluents?|water\s+(?:pollution|quality|contamination)|(?:polluted|contaminated)\s+water)\b"
+    r"|폐\s*수|하\s*수|산업\s*방류수|수질\s*(?:오염|개선|정화)|오염된\s*물", re.I)
+_WATER_ACTION = re.compile(
+    r"\b(?:remov\w*|treat\w*|adsorb\w*|adsorpt\w*|purif\w*|remediat\w*|decontaminat\w*|filtrat\w*|recycl\w*|reus\w*)\b"
+    r"|제거|처리|흡착|정화|여과|재이용|재활용", re.I)
+_HEALTH_ENDPOINT = re.compile(
+    r"\b(?:mortality|morbidity|disease incidence|disease prevalence|health outcomes?|human health risks?|"
+    r"human exposure|patient\w*|clinical outcomes?|epidemiolog\w*|"
+    r"cytotoxicity|genotoxicity|human toxicity|health risk assessment|infection rates?|biomonitoring|blood lead levels?)\b"
+    r"|사망률|질병\s*(?:발생률|유병률)|건강\s*(?:영향|위해성|위험)|인체\s*(?:노출|독성)|환자|임상|역학|세포독성|유전독성|혈중\s*납", re.I)
+_HEALTH_STUDY = re.compile(
+    r"\b(?:assess\w*|evaluat\w*|measur\w*|quantif\w*|investigat\w*|examin\w*|analys\w*|analyz\w*|estimat\w*|monitor\w*|"
+    r"recruit\w*|observ\w*|test\w*|compar\w*|calculat\w*|determined|surveillance|cohort|case[- ]control|clinical trial)\b"
+    r"|평가|측정|분석|조사|검사|추정|모니터링|비교|실험|확인|코호트", re.I)
+_DIRECT_WATER_TERM = re.compile(
+    r"\b(?:waste[\s-]*water|sewage|effluents?|water\s+(?:pollution|quality|contamination|treatment)|"
+    r"(?:heavy\s+metals?|lead|pollutants?|contaminants?)\s+removal)\b"
+    r"|폐\s*수|하\s*수|수질|중금속\s*제거|납\s*제거|오염물질\s*제거", re.I)
+_FOCUS_CORE = {'초록','연구 방법','연구 결과','결과 및 고찰','결론'}
+
+def wastewater_focus(records):
+    # Require repeated distinct intervention evidence, not a lone background mention.
+    water=set(); core_water=set(); other_water=set()
+    health=set()
+    for r in records:
+        text=re.sub(r'\s+', ' ', r['text']).strip()
+        section=r['section']
+        key=text.casefold()
+        core=section in _FOCUS_CORE or (section=='서론' and bool(PURPOSE.search(text)))
+        if _WATER_FOCUS.search(text) and _WATER_ACTION.search(text):
+            water.add(key)
+            if core: core_water.add(key)
+            if section=='본문 기타': other_water.add(key)
+        # Preserve SDG 3 when actual health endpoints are investigated, not
+        # simply because the introduction says pollution harms human health.
+        if (_HEALTH_ENDPOINT.search(text) and _HEALTH_STUDY.search(text)
+            and (core or section=='본문 기타')):
+            health.add(key)
+    return ((len(water)>=2 and bool(core_water)) or len(other_water)>=3) and not health
+
+def adjust_water_recommendations(records, suggestions, hits):
+    direct=wastewater_focus(records) and 6 in hits
+    if not direct:
+        return suggestions, False
+    adjusted=[]
+    for original in suggestions:
+        row=dict(original)
+        goal=row['SDG']; tier=row['추천 구분']
+        if goal==3 and tier=='우선 검토 후보':
+            row['추천 구분']='관련 후보'
+            row['판단 근거']='수질·폐수 처리 중심 연구: 건강 영향은 추가 검토'
+        elif goal==6 and tier!='문맥 근거용' and _DIRECT_WATER_TERM.search(row['본문 표현']):
+            row['추천 구분']='우선 검토 후보'
+            row['판단 근거']='폐수 처리·수질 개선 연구의 직접 관련 표현'
+        adjusted.append(row)
+    return adjusted, True
 
 def highlight61(raw, expression):
     text=re.sub(r'\s+',' ',str(raw)).strip()
@@ -323,9 +540,9 @@ def main():
     st.markdown('<div class="jb-hero">'+img_tag(root/'logo.png','전북대학교 로고')+'<div><div class="jb-kicker">JEONBUK NATIONAL UNIVERSITY · RESEARCH SUPPORT</div><div class="jb-title">JBNU Research Keyword Explorer</div><div class="jb-sub">논문 핵심 키워드 및 SDGs 관련 용어 자동 분석 시스템</div><span class="jb-version">RESEARCH SUPPORT · SDG 01–16</span></div></div>',unsafe_allow_html=True)
     st.caption('논문 입력 → 자동 분석 → 키워드 및 원문 확인')
     def footer():
-        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.1</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
+        st.markdown('<div class="jb-footer"><b>JBNU Research Keyword Explorer · v6.2.2-r2</b><br>전북대학교 연구지원용 검증 프로그램 · SDG 1~16 분석</div>',unsafe_allow_html=True)
     st.sidebar.header('분석 설정')
-    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.2.0')
+    st.sidebar.caption('JBNU RESEARCH SUPPORT · 6.2.2-r2')
     exclude=st.sidebar.checkbox('기존 초록·저자 키워드 제외',True)
     with st.sidebar.expander('이용 안내', expanded=False):
         st.info('추출된 키워드 중 실제 연구 내용과 일치하는 용어를 활용하여 초록을 작성할 경우, 해당 SDG 관련 논문으로 분류될 가능성이 있습니다.')
@@ -366,14 +583,14 @@ def main():
             try:
                 if f.name.lower().endswith('.pdf'):
                     file_bytes=f.getvalue()
-                    file_key=hashlib.sha256(file_bytes).hexdigest()
+                    file_key=hashlib.sha256(b'layout-v2:'+file_bytes).hexdigest()
                     cached=st.session_state.get('pdf55')
                     if cached and cached[0]==file_key:
                         pages=cached[1]
                     else:
                         with st.spinner('PDF 본문 읽는 중'):
                             with fitz.open(stream=file_bytes, filetype="pdf") as doc:
-                                pages = [(i+1, p.get_text("text", sort=True)) for i, p in enumerate(doc)]
+                                pages = [(i+1, extract_pdf_page(p)) for i, p in enumerate(doc)]
                         st.session_state['pdf55']=(file_key,pages)
                     missing=[str(p) for p,t in pages if not t.strip()]
                     if missing: st.warning('텍스트 미추출 페이지: '+', '.join(missing))
@@ -386,7 +603,7 @@ def main():
                 st.session_state.pop('pdf55',None)
                 st.error('파일을 읽지 못했습니다. 파일 형식과 손상 여부를 확인하세요.')
     st.caption('공개 가능한 자료만 입력하세요. 외부 클라우드에서 처리되므로 미공개·기밀 자료는 입력하지 마세요. 스캔 PDF나 복잡한 편집은 텍스트 추출 오류가 발생할 수 있습니다.')
-    sig=hashlib.sha256(repr((pages,exclude)).encode()).hexdigest()
+    sig=hashlib.sha256(repr((pages,exclude,'6.2.2-r2')).encode()).hexdigest()
     previous=st.session_state.get('v591')
     if previous and previous[0]!=sig:
         st.session_state.pop('v591',None)
@@ -422,8 +639,12 @@ def main():
     elif exclude and not intro: st.caption('서론 경계 미확인: 초록 제외 여부를 원문에서 확인하세요.')
     count=Counter(r['section'] for r in rec)
     hits={r['SDG'] for r in sdg_summary if r['상태']=='본문 검색조건 충족 후보'}
+    suggestions, water_direct=adjust_water_recommendations(rec,suggestions,hits)
     primary={r['SDG'] for r in suggestions if r['추천 구분']=='우선 검토 후보'} & hits
-    goals=sorted(primary)+sorted((hits | {r['SDG'] for r in context_rows})-primary)
+    if water_direct:
+        primary.add(6)
+        primary.discard(3)
+    goals=sorted(primary,key=lambda n:(not (water_direct and n==6),n))+sorted((hits | {r['SDG'] for r in context_rows})-primary)
     st.subheader('02 분석 결과')
     st.markdown('### SDG 관련 키워드')
     st.caption(f'우선 검토 SDG {len(primary)}개 · 추가 검토 SDG {len(goals)-len(primary)}개 · 검색식 충족 {len(hits)}개 · 공식 분류 아님')
@@ -467,7 +688,7 @@ def main():
                 picker=None
         if accept_pick(picked):
             st.rerun()
-        with st.expander('SDG 직접 선택', expanded=picker is None):
+        if picker is None:
             for start in range(0,len(goals),8):
                 batch=goals[start:start+8]
                 for col,n in zip(st.columns(len(batch)),batch):
@@ -479,6 +700,10 @@ def main():
         choice=st.session_state[selection_key]
         st.subheader(f'SDG {choice}. {NAMES[choice-1]} — 키워드 후보')
         st.caption('검색식 충족 후보' if choice in hits else '추가 관련 키워드')
+        if water_direct and choice==3:
+            st.caption('폐수 처리·수질 개선 중심 연구: SDG 3은 건강 영향 관련 추가 검토 후보입니다.')
+        elif water_direct and choice==6:
+            st.caption('폐수 처리·수질 개선의 직접 관련 목표로 우선 검토합니다.')
         groups=sorted(group_candidates(choice,suggestions,sdg_evidence,context_rows),key=rank61)
         if any(g.get('duplicate_of') for g in groups):
             show_duplicates=st.checkbox('중복 표현도 표시 (원문 근거 유지)',False,key=f'pick58_duplicates_{sig}_{choice}')
